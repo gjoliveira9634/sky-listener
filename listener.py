@@ -1,6 +1,8 @@
 """Local Portuguese wake phrases and Windows integration for Skydive."""
 
 import ctypes
+import subprocess
+import commands
 import os
 import queue
 import re
@@ -69,7 +71,12 @@ user.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
 
 
 def sky_front():
-    h = user.GetForegroundWindow()
+    return sky_handle(user.GetForegroundWindow())
+
+
+def sky_handle(h):
+    if not h:
+        return None
     pid = wintypes.DWORD()
     user.GetWindowThreadProcessId(h, ctypes.byref(pid))
     title = ctypes.create_unicode_buffer(128)
@@ -160,11 +167,11 @@ class VoiceKey:
         ]
         self.nonce = uuid.uuid4().hex
         prefix = "Local\\SkyListener-" + self.nonce
-        self.ready, self.call, self.ack = [
+        self.ready, self.call, self.ack, self.hide, self.restore, self.voice = [
             wintypes.HANDLE(
                 self.k.CreateEventW(None, n == "ready", False, prefix + "-" + n)
             )
-            for n in ("ready", "call", "ack")
+            for n in ("ready", "call", "ack", "hide", "restore", "voice")
         ]
         self.gate = threading.Lock()
 
@@ -193,6 +200,20 @@ class VoiceKey:
         finally:
             self.gate.release()
 
+    def voice_control(self):
+        if not self.enabled():
+            return False
+        self.k.ResetEvent(self.ack)
+        self.k.SetEvent(self.voice)
+        return self.k.WaitForSingleObject(self.ack, 2400) == 0
+
+    def window(self, hide):
+        if not self.enabled():
+            return False
+        self.k.ResetEvent(self.ack)
+        self.k.SetEvent(self.hide if hide else self.restore)
+        return self.k.WaitForSingleObject(self.ack, 1300) == 0
+
     def send(self, h):
         if not self.enabled() or sky_front() != h:
             return False
@@ -208,11 +229,152 @@ def authorize():
     threading.Thread(target=voice_key.authorize, daemon=True).start()
 
 
+# The close path never submits text, clears a draft or sends Escape.
+def composer(minimized=False):
+    found = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def visit(h, unused):
+        if not user.IsWindowVisible(h) or bool(user.IsIconic(h)) != minimized:
+            return True
+        cls = ctypes.create_unicode_buffer(128)
+        user.GetClassNameW(h, cls, 128)
+        if cls.value == "WinUIDesktopWin32WindowClass" and sky_handle(h):
+            found.append(h)
+        return True
+
+    user.EnumWindows(visit, 0)
+    return found[0] if len(found) == 1 else None
+
+
+def overlays(h):
+    pid = wintypes.DWORD()
+    user.GetWindowThreadProcessId(h, ctypes.byref(pid))
+    found = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def visit(w, unused):
+        if user.IsWindowVisible(w):
+            other = wintypes.DWORD()
+            user.GetWindowThreadProcessId(w, ctypes.byref(other))
+            cls = ctypes.create_unicode_buffer(128)
+            user.GetClassNameW(w, cls, 128)
+            if other.value == pid.value and cls.value == "OpenAI.Skydive.Overlay":
+                found.append(w)
+        return True
+
+    user.EnumWindows(visit, 0)
+    return found
+
+
+def window_change(h, hide):
+    if not h or composer(not hide) != h:
+        return False
+    if can_send(h):
+        if hide and len(overlays(h)) > 1:
+            return False
+        user.ShowWindowAsync(wintypes.HWND(h), 0 if hide else 9)
+        if hide:
+            for w in overlays(h):
+                user.ShowWindowAsync(wintypes.HWND(w), 0)
+    elif not voice_key.window(hide):
+        return False
+    for _ in range(20):
+        time.sleep(0.05)
+        if not composer(not hide) and (not hide or not overlays(h)):
+            return True
+    return False
+
+
+def show_composer():
+    h = composer(True)
+    if h:
+        window_change(h, False)
+    if not composer() or not sky_front():
+        activate()
+
+
+def dismiss():
+    h = composer()
+    if not h and listening():
+        show_composer()
+        for _ in range(25):
+            time.sleep(0.05)
+            h = composer()
+            if h:
+                break
+    if not h:
+        return (
+            "Caixa já recolhida"
+            if not listening()
+            else "Voz ativa • verifique o Skydive"
+        )
+    if listening():
+        if sky_front() != h:
+            acted = voice_key.voice_control()
+            report("Controle de voz", "Acionado" if acted else "Não disponível")
+            if not acted:
+                activate()
+            for _ in range(16):
+                time.sleep(0.08)
+                if not listening() or sky_front() == h:
+                    break
+            if acted:
+                time.sleep(0.35)
+        if listening():
+            if sky_front() != h or stop.is_set():
+                return "Sem foco • microfone não confirmado"
+            if not (chord(h) if can_send(h) else voice_key.send(h)):
+                return "Não foi possível silenciar • use Ctrl+D"
+            for _ in range(28):
+                time.sleep(0.1)
+                if not listening():
+                    break
+            if listening():
+                return "Microfone ainda ativo • use Ctrl+D"
+    h = composer()
+    if h and not window_change(h, True):
+        if not composer() and overlays(h):
+            activate()
+        return "Não foi possível recolher a caixa"
+    time.sleep(0.15)
+    if listening():
+        return "Voz ainda ativa • use Ctrl+D"
+    remaining = composer()
+    if h and not remaining and overlays(h):
+        activate()
+        return "Sobreposição ainda ativa • caixa restaurada"
+    return "Caixa recolhida" if not remaining else "A caixa continua aberta"
+
+
+def farewell():
+    global last
+    if not busy.acquire(False):
+        return
+    comtypes.CoInitialize()
+    try:
+        state = dismiss()
+        report("Despedida", state)
+        report("Skydive", state)
+        ok = state in ("Caixa recolhida", "Caixa já recolhida")
+        status("Pronto para ouvir" if ok else state, "#086483" if ok else "#AC6308")
+        if not ok:
+            icon.notify(state, "Sky Listener")
+    except Exception as exc:
+        report("Despedida", type(exc).__name__)
+        status("Confira o microfone do Skydive", "#AC6308")
+    finally:
+        last = time.monotonic() - 5.3
+        comtypes.CoUninitialize()
+        busy.release()
+
+
 def open_voice():
     if listening():
+        if composer(True):
+            show_composer()
         return "Voz já ativa"
-    if not sky_front():
-        activate()
+    show_composer()
     for i in range(45):
         time.sleep(0.1)
         h = sky_front()
@@ -364,6 +526,9 @@ POP = [
     ("Mortal Kombat", "Sky, escolha seu lutador!"),
     ("Meme brasileiro", "Sky, chama o adulto responsável!"),
 ]
+catalog = commands.catalog(CALLS, POP)
+folder = root / "profiles"
+profiles = commands.load_profiles(folder, catalog)
 pop_flag = root / "pop-desativado"
 pop_enabled = not pop_flag.exists()
 
@@ -376,7 +541,7 @@ def toggle_pop(icon, item):
         pop_flag.unlink(missing_ok=True)
     pop_enabled = not pop_enabled
     generation += 1
-    report("Cultura pop", "Ativada" if pop_enabled else "Desativada")
+    report_profiles()
 
 
 pop_forms = {normalize(line) for _, line in POP}
@@ -533,6 +698,8 @@ def piece_prefix(t):
         address, t
     ):
         return True
+    if t in commands.NORMAL or (pop_enabled and t in commands.MEMES):
+        return True
     if not pop_enabled:
         return False
     return (len(t) >= 4 and any(p.startswith(t) for p in pop_forms)) or bool(
@@ -542,7 +709,13 @@ def piece_prefix(t):
 
 def matches(text):
     t = normalize(text)
-    return bool(trigger.fullmatch(t)) or tolerant(t) or natural(t) or pop_flex(t)
+    return (
+        commands.formal(t)
+        or bool(trigger.fullmatch(t))
+        or tolerant(t)
+        or natural(t)
+        or pop_flex(t)
+    )
 
 
 def show_calls():
@@ -551,42 +724,31 @@ def show_calls():
 
 def guide():
     lines = [
-        "SKY LISTENER   •   Chamadas e variações",
+        "SKY LISTENER   /   Guia de voz",
         "",
-        "DO SEU JEITO",
-        "Sky, apareça, meu filho!",
-        "Sky, meu filho, apareça!",
-        "Sky, aparece aí, meu filho!",
-        "Sky, meu filho, cadê você?",
-        "Skydive, venha cá, meu amigo!",
-        "Sky, meu consagrado, chega mais!",
-        "Sky, acorde, por favor!",
-        "",
-        "Você pode colocar “meu filho”, “meu amigo”, “meu querido” ou “por favor” antes ou depois do pedido.",
-        "Espere o microfone ligar antes de dar a tarefa.",
-        "",
-        "CULTURA POP   /   20 chamadas",
-        "Você pode fazer uma pausa curta depois de “Acorda, criança” ou “E agora”.",
-        "Para evitar ativações durante filmes, desmarque “Chamadas de cultura pop” no ícone azul.",
+        "Use Sky ou Skydive. Nas despedidas, diga também o nome.",
+        "A despedida silencia a voz e minimiza a caixa. O Listener continua pronto.",
+        "O Estúdio de voz permite gravar referências de cada frase.",
         "",
     ]
-    for i, (ref, line) in enumerate(POP, 1):
-        lines.append(f"{i:02}    {line}    —    {ref}")
+    for cat in ("Formais", "Cotidianas", "Memes"):
+        lines.extend([cat.upper(), ""])
+        for action in ("Abrir", "Despedir"):
+            lines.append("  " + action)
+            lines.extend(
+                "    " + phrase
+                for kind, act, phrase in catalog.values()
+                if kind == cat and act == action
+            )
+            lines.append("")
     lines.extend(
         [
-            "",
-            "CLÁSSICAS   /   40 chamadas",
-            "Use Sky ou Skydive antes de cada pedido.",
-            "",
+            "Variações",
+            "Você pode dizer “por favor”, “meu filho”, “meu amigo” antes ou depois do pedido.",
+            "Use “Tchau, Sky” ou “Sky, tchau”. Evite pausas longas dentro da frase.",
         ]
     )
-    for category, group in CALLS.items():
-        lines.append(category.upper())
-        for p in group:
-            end = "?" if p == "cadê você" else "!"
-            lines.append(f"Sky, {p}{end}     /     Skydive, {p}{end}")
-        lines.append("")
-    return "\n".join(lines)
+    return "\n".join(lines) + "\n"
 
 
 class Detector:
@@ -634,9 +796,9 @@ def bounds(a):
     return max(0, int(use[0]) - 2), min(length, int(use[-1]) + 3)
 
 
-def features(m, a):
+def features(m, a, minimum=38):
     first, last = bounds(a)
-    if last - first < 38:
+    if last - first < minimum:
         return None
     x = a[first * 320 : last * 320]
     x = (x - x.mean()) / max(0.001, float(abs(x).max()))
@@ -714,7 +876,7 @@ def forget_refs(icon, item):
     references_path.unlink(missing_ok=True)
     refs = ()
     generation += 1
-    report("Referências", "Apagadas")
+    report_profiles()
 
 
 def reference_hit(r, bank):
@@ -779,8 +941,24 @@ def detect(m, data, memory=None, token=0, stamp=0):
     def accepts(v):
         return bool(v and (matches(v) or (prev and matches(prev + v))))
 
+    if commands.closing(t, pop_enabled) or (
+        prev and commands.closing(prev + t, pop_enabled)
+    ):
+        return "despedida"
     if accepts(t):
         return "chamada"
+    if (
+        profiles
+        and peak > 0.012
+        and not re.search("nao|nunca|pareceu|naoquero|ajudar", t)
+    ):
+        first, final = bounds(a[:-6240])
+        if 24 <= final - first <= 280:
+            action = commands.closest(
+                features(m, a[:-6240], 24), profiles, catalog, distance, pop_enabled
+            )
+            if action:
+                return "despedida" if action == "Despedir" else "acustica"
     if (
         pop_enabled
         and refs
@@ -791,15 +969,18 @@ def detect(m, data, memory=None, token=0, stamp=0):
         return "acustica"
     # Only reconsider a substantial unclear segment. Never override explicit negatives.
     if (
-        len(a) > 30000
+        len(a) > 23000
         and peak > 0.025
         and not re.search(
             "nao|nunca|inform|pareceu|parecia|parecer|ajudar|sem|deixe", t
         )
-        and not re.fullmatch(name_pattern, t)
-        and not piece_prefix(t)
+        and (not piece_prefix(t) or re.fullmatch(name_pattern, t))
     ):
         second = read(np.pad(a, (0, 9600)), None)
+        if commands.closing(second, pop_enabled) and not re.search(
+            "disse|falei|escrev|repita|digite", t
+        ):
+            return "despedida"
         if accepts(second):
             return "chamada"
         if piece_prefix(second):
@@ -848,6 +1029,9 @@ def picture(color):
     return im
 
 
+studio_lock = threading.Lock()
+mic_free = threading.Event()
+mic_free.set()
 stop = threading.Event()
 paused = False
 generation = 0
@@ -895,6 +1079,66 @@ def report(field, value):
         )
     except OSError:
         pass
+
+
+def enrollment():
+    global paused, generation, refs, profiles, pop_enabled
+    if not studio_lock.acquire(False):
+        return
+    prior = paused
+    try:
+        if busy.locked() or listening():
+            icon.notify(
+                "Aguarde o fim da sessão de voz do Skydive antes de gravar.",
+                "Sky Listener",
+            )
+            return
+        paused = True
+        generation += 1
+        if not mic_free.wait(3):
+            icon.notify(
+                "Não foi possível liberar o microfone. Tente de novo.", "Sky Listener"
+            )
+            return
+        status("Estúdio de voz • escuta pausada", "#566977")
+        subprocess.run(
+            [sys.executable, str(project / "calibrar.py"), "--tray"],
+            cwd=project,
+            check=True,
+        )
+    except Exception as exc:
+        report("Estúdio", type(exc).__name__)
+        icon.notify(
+            "Não foi possível abrir a calibração. Confira a instalação.", "Sky Listener"
+        )
+    finally:
+        refs = load_refs()
+        profiles = commands.load_profiles(folder, catalog)
+        pop_enabled = not pop_flag.exists()
+        report_profiles()
+        generation += 1
+        paused = prior
+        studio_lock.release()
+        icon.update_menu()
+
+
+def open_studio():
+    def run():
+        comtypes.CoInitialize()
+        try:
+            enrollment()
+        finally:
+            comtypes.CoUninitialize()
+
+    threading.Thread(target=run, daemon=True).start()
+
+
+def report_profiles():
+    report(
+        "Referências",
+        f"{len(profiles)} frases treinadas • {len(refs)} amostras anteriores",
+    )
+    report("Memes", "Ativados" if pop_enabled else "Desativados")
 
 
 def test_voice():
@@ -966,6 +1210,7 @@ def decode(m):
             report(
                 "Último trecho",
                 {
+                    "despedida": "Despedida reconhecida",
                     "acustica": "Referência acústica reconhecida",
                     "inicio_stark": "Início de chamada",
                     "inicio_chap": "Início de chamada",
@@ -980,6 +1225,12 @@ def decode(m):
                     "incerta": "Fala incerta",
                 }.get(result, result),
             )
+            if result == "despedida":
+                pending = None
+                memory.clear()
+                if stamp > last and time.monotonic() - stamp < 4:
+                    farewell()
+                continue
             ok = join_call(result, pending, token, stamp)
             pending = (
                 (token, stamp, result)
@@ -1013,6 +1264,9 @@ def capture():
                 pass
             continue
         try:
+            mic_free.clear()
+            if paused:
+                continue
             det = Detector()
             end = time.monotonic()
             with sd.RawInputStream(
@@ -1044,7 +1298,7 @@ def capture():
                     audio = det.push(bytes(block))
                     if not audio and det.active and det.silence == 0:
                         end = time.monotonic()
-                    if audio and time.monotonic() - last > 6 and not busy.locked():
+                    if audio and not busy.locked() and not paused:
                         if jobs.full():
                             try:
                                 jobs.get_nowait()
@@ -1055,6 +1309,8 @@ def capture():
             report("Entrada", type(e).__name__)
             status("Verifique o microfone • " + type(e).__name__, "#b33230")
             stop.wait(3)
+        finally:
+            mic_free.set()
 
 
 if __name__ == "__main__":
@@ -1080,30 +1336,47 @@ if __name__ == "__main__":
         picture("#086483"),
         "Sky Listener • Carregando",
         pystray.Menu(
-            Item("Ver chamadas e variações", show_calls),
             Item(
-                "Apagar referências de voz…",
+                "Estúdio de voz…",
+                open_studio,
+                enabled=lambda item: not studio_lock.locked(),
+            ),
+            Item("Guia de frases", show_calls),
+            Item(
+                "Apagar referências antigas…",
                 forget_refs,
-                enabled=lambda item: bool(refs),
+                enabled=lambda item: bool(refs) and not studio_lock.locked(),
             ),
             Item(
-                "Chamadas de cultura pop", toggle_pop, checked=lambda item: pop_enabled
+                "Memes e cultura pop",
+                toggle_pop,
+                checked=lambda item: pop_enabled,
+                enabled=lambda item: not studio_lock.locked(),
             ),
             Item(
                 lambda item: "Retomar escuta" if paused else "Pausar escuta",
                 toggle,
+                enabled=lambda item: not studio_lock.locked(),
                 default=True,
             ),
             Item(
-                "Autorizar Ctrl+D nesta sessão",
+                "Autorizar voz e janela nesta sessão",
                 authorize,
                 enabled=lambda item: (
                     (project / "SkyListener.exe").is_file() and not voice_key.enabled()
                 ),
             ),
-            Item("Testar voz do Skydive", test_voice),
+            Item(
+                "Testar voz do Skydive",
+                test_voice,
+                enabled=lambda item: not studio_lock.locked(),
+            ),
             Item("Ver diagnóstico", diagnostic),
-            Item("Abrir Skydive em texto", activate),
+            Item("Abrir em texto", show_composer),
+            Item(
+                "Silenciar e recolher",
+                lambda: threading.Thread(target=farewell, daemon=True).start(),
+            ),
             pystray.Menu.SEPARATOR,
             Item("Sair", close),
         ),
@@ -1112,8 +1385,9 @@ if __name__ == "__main__":
     def setup(icon):
         icon.visible = True
         threading.Thread(target=capture, daemon=True).start()
+        if "--authorize" in sys.argv:
+            authorize()
 
-    report("Cultura pop", "Ativada" if pop_enabled else "Desativada")
-    report("Referências", "4 referências locais" if refs else "Sem referências")
+    report_profiles()
     report("Entrada", "Iniciando")
     icon.run(setup)
