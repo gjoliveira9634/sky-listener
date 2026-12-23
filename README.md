@@ -1,6 +1,6 @@
 # 🎙️ Sky Listener
 
-**“Sky, apareça!”** abre o Skydive. **“Tchau, Sky!”** pede para silenciar a voz e recolher a caixa flutuante. O Sky Listener continua na bandeja do Windows, pronto para a próxima chamada em português.
+**“Bom dia, Sky!”** abre o Skydive. **“Tchau, Sky!”** pede para silenciar a voz e recolher a caixa flutuante. O Sky Listener continua na bandeja do Windows, pronto para a próxima chamada em português.
 
 Projeto independente da comunidade, sem vínculo com a OpenAI. Requer acesso ao Skydive no aplicativo ChatGPT para Windows.
 
@@ -12,24 +12,38 @@ O clique direito mostra três opções.
 
 | Opção | Efeito |
 | --- | --- |
-| **Configurações** | Estúdio de voz, guia de frases, memes, controles do Skydive, diagnóstico e saída. |
+| **Configurações** | Frases, Estúdio de voz, guia de frases, controles do Skydive, diagnóstico e saída. |
 | **Resetar** | Reinicia a captura no microfone padrão, mantendo os treinos, as preferências e a pausa. |
-| **Restaurar configurações de fábrica…** | Pede confirmação antes de apagar os treinos e as referências antigas e reativar os memes. Preserva o modelo, a instalação e a inicialização com o Windows. |
+| **Restaurar configurações de fábrica…** | Pede confirmação antes de apagar os treinos e as referências antigas. Volta às oito frases padrão e devolve as excluídas às opcionais. Preserva o modelo, a instalação e a inicialização com o Windows. |
 
 Na confirmação de restauração, escolha **Não**, pressione **Esc** ou **Enter**, ou feche pelo **X** para cancelar. Apenas **Sim** confirma a exclusão.
 
 Para fechar o Listener, use **Configurações → Sair**. Para silenciar o próprio Skydive, use **Configurações → Skydive → Silenciar e recolher** ou diga “Tchau, Sky!”.
 
-## Experimente
+## Quatro cumprimentos e quatro despedidas
 
-| Estilo | Abrir | Despedir |
-| --- | --- | --- |
-| Formais | Sky, iniciar atendimento. | Até logo, Skydive. |
-| Cotidianas | Sky, apareça, meu filho! | Tchau, Sky! |
-| Memes | Acorda, criança, papai chegou! | Sky, missão cumprida! |
-| Memes | Oh! E agora, quem poderá nos defender? | Volte para a Batcaverna, Sky! |
+Diga **Sky** ou **Skydive** no fim da frase. Todos os cumprimentos funcionam a qualquer hora e todas as despedidas funcionam com qualquer cumprimento.
 
-[Veja todas as frases](Chamadas.txt) ou abra **Configurações → Guia de frases** na bandeja. A lista tem 48 chamadas e 28 despedidas. Nas despedidas, diga Sky ou Skydive no início ou no fim. “Até mais” sozinho é ignorado. Desmarque **Configurações → Memes e cultura pop** para manter apenas as frases formais e cotidianas, inclusive durante filmes.
+| Abrir | Despedir |
+| --- | --- |
+| Bom dia, Sky | Tchau, Sky |
+| Boa tarde, Sky | Até mais, Sky |
+| Boa noite, Sky | Até logo, Sky |
+| Boa madrugada, Sky | Adeus, Sky |
+
+“Boa noite” sem o nome não ativa o assistente. Para abrir uma conversa de madrugada e encerrá-la em seguida, experimente “Boa madrugada, Skydive” e “Até logo, Sky”.
+
+## Escolha suas frases
+
+![Configurações de frases com os oito comandos de fábrica](docs/frases.png)
+
+Abra **Configurações → Frases** pelo ícone da bandeja. A escuta pausa enquanto você edita. As escolhas são salvas automaticamente em `.local/frases.json` e aplicadas ao fechar a janela.
+
+- **Ativas** mostra as oito frases de fábrica e as que você escolheu. As oito de fábrica são fixas. Use **Desativar** para devolver uma frase extra às opcionais.
+- **Opcionais** reúne 104 frases formais, cotidianas e memes. Busque “meu filho”, “missão” ou “papai chegou” e escolha **Ativar** ou **Excluir**. Ativar uma frase não ativa a categoria inteira.
+- **Excluídas** permite recuperar uma frase sem ativá-la. Excluir uma frase da lista preserva o treino local. Para apagar o treino, ative a frase e use **Apagar treino** no Estúdio de voz.
+
+A primeira execução desta versão usa apenas os oito comandos padrão, mesmo se você já tinha treinos salvos. Os treinos antigos só voltam a ser usados quando a frase correspondente é ativada. [Veja o catálogo completo](Chamadas.txt).
 
 ### O que acontece ao se despedir
 
@@ -44,7 +58,7 @@ A interface do Skydive varia entre versões. O comando de voz pode ser ouvido pe
 1. Abra o Skydive pelo menu Iniciar e faça a configuração inicial. Confira se o microfone padrão funciona e se Ctrl+D inicia a voz com o Skydive em foco.
 2. Instale [Python 3.12 de 64 bits](https://www.python.org/downloads/windows/) com o launcher **py** e Tcl/Tk ou use [uv](https://docs.astral.sh/uv/).
 3. [Baixe o ZIP](https://github.com/gjoliveira9634/sky-listener/archive/refs/heads/main.zip), extraia em uma pasta local privada com permissão de escrita e abra **instalar.cmd**. O instalador cria um ambiente isolado em `.venv` e baixa o modelo [faster-whisper-small](https://huggingface.co/Systran/faster-whisper-small) de aproximadamente 484 MB. Ele verifica o SHA-256 dos arquivos do modelo.
-4. Abra **iniciar.cmd**. Procure o ícone azul do microfone junto ao relógio, inclusive nos ícones ocultos. Diga “Sky, apareça!” e faça uma pausa curta.
+4. Abra **iniciar.cmd**. Procure o ícone azul do microfone junto ao relógio, inclusive nos ícones ocultos. Diga “Bom dia, Sky!” e faça uma pausa curta.
 
 Não é preciso cadastrar chave de API no Listener. A instalação usa internet. O reconhecimento roda na CPU, e o Skydive usa a sua conta e conexão normalmente. O instalador não altera a inicialização do Windows.
 
@@ -64,12 +78,12 @@ O processo de áudio permanece sem elevação. O auxiliar verifica a janela em f
 
 ## Estúdio de voz
 
-![Estúdio de voz com a despedida Tchau, Sky selecionada](docs/estudio.png)
+![Estúdio de voz com o cumprimento Bom dia, Sky selecionado](docs/estudio.png)
 
 O treino é opcional. O reconhecimento por texto funciona de imediato. Use a calibração para frases que o modelo confunde com frequência.
 
 1. Com a voz do Skydive desligada, abra **Configurações → Estúdio de voz** no ícone da bandeja. O Listener pausa a escuta. Também é possível abrir **calibrar.cmd** quando o Listener estiver encerrado.
-2. Escolha o estilo, a ação e uma frase. Clique em **Gravar** e fale naturalmente. A gravação termina depois da pausa, ao clicar em **Parar** ou em seis segundos.
+2. Escolha o estilo, a ação e uma frase ativa. Para treinar uma opcional, ative-a antes em **Configurações → Frases**. Clique em **Gravar** e fale naturalmente. A gravação termina depois da pausa, ao clicar em **Parar** ou em seis segundos.
 3. Use **Ouvir** para conferir a prévia. **Regravar** substitui a tentativa. **Descartar** limpa o treino pendente.
 4. Clique em **Usar amostra**, repita a frase e confirme em **Salvar treino**. Se as amostras divergirem, refaça a segunda. **Concluir** devolve o controle ao Listener e preserva o estado de pausa anterior.
 
@@ -80,7 +94,7 @@ O treino compara duas referências acústicas locais com as falas futuras. Não 
 - O microfone fica em uso durante a escuta. Clique no ícone ou use **Configurações → Sair** para liberá-lo no Listener.
 - O Listener processa trechos em memória. Não salva gravações nem transcrições completas. O diagnóstico local pode registrar horários, nível de áudio, correspondência aproximada com comandos e tempos de resposta.
 - As referências confirmadas ficam em `.local/profiles/` por frase. Instalações anteriores podem manter `.local/referencias.npz`, removível pelo menu **Configurações → Apagar referências antigas**. São dados pessoais. Mantenha a pasta privada e fora de diretórios sincronizados.
-- Uma gravação, outra pessoa ou a TV pode ativar o assistente. O reconhecimento não autentica o locutor. Desmarque **Configurações → Memes e cultura pop** para evitar surpresas durante o filme.
+- Uma gravação, outra pessoa ou a TV pode ativar o assistente. O reconhecimento não autentica o locutor. Desative memes individualmente em **Configurações → Frases** para evitar surpresas durante um filme.
 - Ao entrar em voz, o próprio Skydive pode compartilhar áudio e tela e consumir o uso da sua conta. Confira as [orientações da OpenAI](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows). Pausar o Listener não encerra uma sessão do Skydive.
 
 ## Solução de problemas

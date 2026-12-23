@@ -85,8 +85,8 @@ class Studio:
         left.pack(side="left", fill="y", padx=(0, 18))
         self.filters = []
         for label, values in [
-            ("ESTILO", ["Formais", "Cotidianas", "Memes"]),
-            ("AÇÃO", ["Despedir", "Abrir"]),
+            ("ESTILO", ["Padrão", "Formais", "Cotidianas", "Memes"]),
+            ("AÇÃO", ["Abrir", "Despedir"]),
         ]:
             self.text(left, label, 9, MINT, BG).pack(anchor="w", pady=(0, 5))
             c = ttk.Combobox(
@@ -96,7 +96,7 @@ class Studio:
             c.pack(fill="x", ipady=3, pady=(0, 13))
             c.bind("<<ComboboxSelected>>", self.filter)
             self.filters.append(c)
-        self.filters[0].current(1)
+        self.filters[0].current(0)
         lf = tk.Frame(left, bg=CARD)
         lf.pack(fill="both", expand=True)
         self.list = tk.Listbox(
@@ -208,13 +208,19 @@ class Studio:
         self.list.delete(0, "end")
         self.keys = [
             k
-            for k, (cat, action, _) in app.catalog.items()
+            for k, (cat, action, _) in app.book.selected().items()
             if cat == self.filters[0].get() and action == self.filters[1].get()
         ]
         for key in self.keys:
             self.list.insert(
                 "end", ("✓ " if key in self.saved else "  ") + app.catalog[key][2]
             )
+        if not self.keys:
+            self.key = None
+            self.phrase.config(text="Nenhuma frase ativa neste grupo")
+            if self.model is not None:
+                self.ready()
+            return
         index = self.keys.index(self.key) if self.key in self.keys else 0
         self.list.selection_set(index)
         self.list.see(index)
@@ -238,6 +244,10 @@ class Studio:
             + ("   •   TREINADA" if self.key in self.saved else "")
         )
         self.indicator.config(text="●   SEM GRAVAÇÃO", fg=DIM)
+        if self.key is None:
+            self.note.config(text="Ative as frases em Configurações → Frases.")
+            self.step.config(text="SEM FRASES")
+            return
         self.record.config(
             text="Regravar" if self.data is not None else "Gravar",
             state="normal",
@@ -260,8 +270,6 @@ class Studio:
         elif self.key in self.saved:
             self.remove.config(state="normal")
         default = "Clique em Gravar e diga a frase. Máximo de 6 segundos."
-        if self.filters[0].get() == "Memes" and not app.pop_enabled:
-            default = "Memes desligados. Ative-os na bandeja para usar o treino."
         self.note.config(text=msg or default, fg=DIM)
 
     def reset(self):

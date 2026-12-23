@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 import listener as app
+import commands
 
 
 class TrayTests(unittest.TestCase):
@@ -25,7 +26,7 @@ class TrayTests(unittest.TestCase):
             paused=False,
             profiles={},
             refs=(),
-            pop_enabled=False,
+            book=commands.PhraseBook(app.catalog, root / "frases.json"),
             report=Mock(),
             status=Mock(),
             restart_audio=threading.Event(),
@@ -41,6 +42,7 @@ class TrayTests(unittest.TestCase):
         dialog = patch.object(app.subprocess, "run")
         self.dialog = dialog.start()
         self.addCleanup(dialog.stop)
+        app.book.change("daily_skyapareca", "enabled")
         self.menu = app.tray_menu()
         self.items = list(self.menu)
 
@@ -67,6 +69,7 @@ class TrayTests(unittest.TestCase):
         self.assertTrue(
             all(f.exists() for f in (app.references_path, self.saved, app.pop_flag))
         )
+        self.assertIn("daily_skyapareca", app.book.active)
         self.dialog.assert_not_called()
 
     def test_no_is_default(self):
@@ -87,7 +90,8 @@ class TrayTests(unittest.TestCase):
         self.assertFalse(
             any(f.exists() for f in (app.references_path, self.saved, app.pop_flag))
         )
-        self.assertTrue(app.pop_enabled)
+        self.assertEqual(app.book.active, commands.DEFAULTS)
+        self.assertFalse(app.book.path.exists())
         self.assertTrue(app.restart_audio.is_set())
 
     def test_dialog_failure_cancels(self):

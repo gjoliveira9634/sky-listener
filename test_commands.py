@@ -9,34 +9,32 @@ import listener as app
 
 class Commands(unittest.TestCase):
     def test_catalog_routes(self):
-        for key, (group, action, phrase) in app.catalog.items():
-            with self.subTest(phrase=phrase):
-                self.assertEqual(commands.closing(phrase), action == "Despedir")
-                with patch.object(app, "pop_enabled", True):
-                    self.assertEqual(app.matches(phrase), action == "Abrir")
+        with tempfile.TemporaryDirectory() as tmp:
+            book = commands.PhraseBook(app.catalog, Path(tmp) / "frases.json")
+            for key, (group, action, phrase) in app.catalog.items():
+                with self.subTest(phrase=phrase):
+                    expected = "despedida" if action == "Despedir" else "chamada"
+                    if key not in commands.DEFAULTS:
+                        self.assertEqual(book.classify(phrase), "desativada")
+                        book.change(key, "enabled")
+                    self.assertEqual(book.classify(phrase), expected)
+                    if key not in commands.DEFAULTS:
+                        book.change(key, "deleted")
+                        self.assertEqual(book.classify(phrase), "desativada")
 
     def test_names_and_orders(self):
-        for name in ["Sky", "Skydive"]:
-            for bye in (
-                commands.CASUAL_CLOSE + commands.FORMAL_CLOSE + commands.MEME_CLOSE
-            ):
-                self.assertTrue(commands.closing(f"{bye}, {name}!"))
-                self.assertTrue(commands.closing(f"{name}, {bye}!"))
-                self.assertFalse(commands.closing(bye))
-                self.assertFalse(commands.closing(f"{name}, não {bye}"))
-                self.assertEqual(
-                    commands.closing(f"{bye}, {name}", False),
-                    bye not in commands.MEME_CLOSE,
-                )
-        for other in (
-            "eu disse tchau, Sky",
-            "Sky, até mais tarde eu termino",
-            "não diga adeus, Sky",
-            "Sky",
-            "obrigado, Sky",
-            "Tchau meu filho",
-        ):
-            self.assertFalse(commands.closing(other))
+        with tempfile.TemporaryDirectory() as tmp:
+            book = commands.PhraseBook(app.catalog, Path(tmp) / "frases.json")
+            for name in ["Sky", "Skydive"]:
+                for action, phrases in [
+                    ("chamada", commands.GREETINGS),
+                    ("despedida", commands.GOODBYES),
+                ]:
+                    for phrase in phrases:
+                        self.assertEqual(book.classify(f"{phrase}, {name}!"), action)
+                        self.assertNotEqual(book.classify(f"{name}, {phrase}"), action)
+                        self.assertIsNone(book.classify(phrase))
+                        self.assertIsNone(book.classify(f"Eu disse {phrase}, {name}"))
 
     def test_sleep_without_window(self):
         with (
@@ -136,7 +134,7 @@ class Commands(unittest.TestCase):
             patch.object(app, "generation", 0),
             patch.object(app, "refs", ()),
             patch.object(app, "profiles", {}),
-            patch.object(app, "pop_enabled", True),
+            patch.object(app, "reload_phrases"),
             patch.object(
                 app.subprocess,
                 "run",
@@ -161,7 +159,14 @@ class Commands(unittest.TestCase):
             )
             return app.detect(model, b"\x00\x02" * 11000, memory, 0, stamp)
 
-        with patch.object(app, "profiles", {}), patch.object(app, "refs", ()):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(
+                app, "book", commands.PhraseBook(app.catalog, Path(tmp) / "prefs")
+            ),
+            patch.object(app, "profiles", {}),
+            patch.object(app, "refs", ()),
+        ):
             self.assertNotEqual(part("Tchau!", 1), "despedida")
             self.assertEqual(part("Sky!", 2), "despedida")
             part("Até logo", 3)

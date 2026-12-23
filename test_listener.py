@@ -1,6 +1,9 @@
 """Offline tests. Do not open the microphone or send any input."""
 
 import unittest
+import tempfile
+from pathlib import Path
+import commands
 from unittest.mock import patch
 
 import numpy as np
@@ -10,55 +13,70 @@ import listener as app
 
 class WakeTests(unittest.TestCase):
     def setUp(self):
-        pop = patch.object(app, "pop_enabled", True)
-        pop.start()
-        self.addCleanup(pop.stop)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / "frases.json"
+        book = patch.object(app, "book", commands.PhraseBook(app.catalog, self.path))
+        book.start()
+        self.addCleanup(book.stop)
 
-    def test_classics(self):
-        self.assertEqual(len(app.phrases), 20)
-        for name in ("Sky", "Skydive"):
-            for phrase in app.phrases:
-                self.assertTrue(app.matches(name + phrase), phrase)
-                self.assertFalse(app.matches(name + " não " + phrase), phrase)
-
-    def test_pop_can_be_disabled(self):
-        self.assertEqual(len(app.POP), 20)
-        for _, phrase in app.POP:
-            self.assertTrue(app.matches(phrase), phrase)
-            with patch.object(app, "pop_enabled", False):
-                self.assertFalse(app.matches(phrase), phrase)
-                self.assertTrue(app.matches("Sky, apareça!"))
-
-    def test_address(self):
-        for phrase in (
-            "Sky, apareça, meu filho!",
-            "Sky, meu filho, apareça!",
-            "Skydive, venha cá, meu amigo!",
-            "Sky, por favor, apareça!",
+    def test_only_eight_defaults(self):
+        self.assertEqual(len(app.book.active), 8)
+        self.assertEqual(
+            [
+                p
+                for k, (_, action, p) in app.book.selected().items()
+                if action == "Abrir"
+            ],
+            [p + ", Sky" for p in commands.GREETINGS],
+        )
+        self.assertEqual(
+            [
+                p
+                for k, (_, action, p) in app.book.selected().items()
+                if action == "Despedir"
+            ],
+            [p + ", Sky" for p in commands.GOODBYES],
+        )
+        for p in (
+            "Sky, apareça",
+            "Sky, meu filho, apareça",
+            "Sky, missão cumprida",
+            "Sky, eu lhe invoco",
+            "Tchauzinho, Sky",
+            "Até amanhã, Skydive",
+            "Boa noite, pessoal",
+            "Sky, boa noite",
         ):
-            self.assertTrue(app.matches(phrase), phrase)
+            self.assertNotIn(app.book.classify(p), ("chamada", "despedida"))
+        for ref, p in app.POP:
+            self.assertFalse(app.matches(p))
 
-    def test_unrelated_speech(self):
-        for phrase in (
-            "Sky",
-            "Papai chegou",
-            "Acorda, criança",
-            "E agora?",
-            "Sky, não apareça",
-            "Sky, meu filho",
-            "Sky, meu filho, não apareça",
-            "Eu não tenho a força",
-            "É mais de 9 mil",
-            "Sky, eu te informo",
-        ):
-            self.assertFalse(app.matches(phrase), phrase)
+    def test_persistence_and_independence(self):
+        key = "daily_skyapareca"
+        app.book.change(key, "enabled")
+        self.assertTrue(app.matches("Skydive, apareça"))
+        self.assertFalse(app.matches("Sky, apareça meu filho"))
+        app.book.change(key, "deleted")
+        new = commands.PhraseBook(app.catalog, self.path)
+        self.assertIn(key, new.deleted)
+        self.assertFalse(key in new.active)
+        new.change(key, "optional")
+        self.assertFalse(key in new.deleted or key in new.active)
+        with self.assertRaises(ValueError):
+            new.change("greeting_bomdiasky", "deleted")
 
-    def test_pause_and_expiry(self):
-        pending = (3, 1, "inicio_stark")
-        self.assertTrue(app.join_call("fim_stark", pending, 3, 3))
-        self.assertFalse(app.join_call("fim_chap", pending, 3, 3))
-        self.assertFalse(app.join_call("fim_stark", pending, 4, 3))
-        self.assertFalse(app.join_call("fim_stark", pending, 3, 7))
+    def test_corrupt_preferences_fall_back_to_defaults(self):
+        self.path.write_text("{broken")
+        app.book.reload()
+        self.assertEqual(app.book.active, commands.DEFAULTS)
+
+    def test_disabled_profile_cannot_reactivate(self):
+        self.assertFalse("pop_acordacriancapapaichegou" in app.book.selected())
+        with patch.object(app, "distance", return_value=0.1):
+            self.assertFalse(app.reference_hit(None, [None] * 4, app.book.active))
+            app.book.change(app.legacy_keys[0], "enabled")
+            self.assertTrue(app.reference_hit(None, [None] * 4, app.book.active))
 
     def test_silence(self):
         detector = app.Detector()

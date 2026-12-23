@@ -1,10 +1,18 @@
-﻿SKY LISTENER   /   Guia de voz
+﻿SKY LISTENER   /   Guia de frases
 
-Use Sky ou Skydive. Nas despedidas, diga também o nome.
-A despedida silencia a voz e minimiza a caixa. O Listener continua pronto.
-O Estúdio de voz permite gravar referências de cada frase.
+DE FÁBRICA   •   Diga Sky ou Skydive no fim da frase.
 
-FORMAIS
+Abrir                          Despedir
+Bom dia, Sky                   Tchau, Sky
+Boa tarde, Sky                 Até mais, Sky
+Boa noite, Sky                 Até logo, Sky
+Boa madrugada, Sky             Adeus, Sky
+
+Os quatro cumprimentos abrem a voz em qualquer horário. As quatro despedidas funcionam em qualquer sessão.
+As demais frases começam desligadas. Use Configurações → Frases para ativar, desativar, excluir ou recuperar uma frase.
+As frases abaixo são exemplos disponíveis. Consulte a aba Ativas para ver sua seleção atual.
+
+FORMAIS   /   OPCIONAIS
 
   Abrir
     Sky, iniciar atendimento
@@ -15,9 +23,6 @@ FORMAIS
     Sky, ativar modo de voz
 
   Despedir
-    Até mais, Sky
-    Até logo, Sky
-    Adeus, Sky
     Até breve, Sky
     Até amanhã, Sky
     Pode encerrar, Sky
@@ -27,7 +32,7 @@ FORMAIS
     Recolha a janela, Sky
     Pode se retirar, Sky
 
-COTIDIANAS
+COTIDIANAS   /   OPCIONAIS
 
   Abrir
     Sky, eu lhe invoco
@@ -52,9 +57,36 @@ COTIDIANAS
     Sky, chega de férias
     Sky, apareça, meu filho
     Sky, meu filho, apareça
+    Sky, aparece aí
+    Sky, apareça aqui
+    Sky, vem cá
+    Sky, venha cá
+    Sky, vem aqui
+    Sky, chega mais
+    Sky, dá um alô
+    Sky, acorda
+    Sky, acorda aí
+    Sky, levanta
+    Sky, dê o ar das graças
+    Sky, dê as caras
+    Sky, mostre as caras
+    Sky, bora
+    Sky, bora acordar
+    Sky, apareça logo
+    Sky, venha aqui
+    Sky, apareça, por favor
+    Sky, apareça, meu amigo
+    Sky, apareça, meu querido
+    Sky, apareça, meu consagrado
+    Sky, meu filho, cadê você
+    Sky, aparece aí, meu filho
+    Sky, venha cá, meu filho
+    Sky, meu filho, eu lhe invoco
+    Sky, meu consagrado, chega mais
+    Sky, venha cá, meu amigo
+    Sky, acorde, por favor
 
   Despedir
-    Tchau, Sky
     Tchau tchau, Sky
     Falou, Sky
     Até depois, Sky
@@ -63,8 +95,12 @@ COTIDIANAS
     Recolha-se, Sky
     Fim de expediente, Sky
     Já deu por hoje, Sky
+    Sky, tchau
+    Sky, até mais
+    Sky, até logo
+    Sky, adeus
 
-MEMES
+MEMES   /   OPCIONAIS
 
   Abrir
     Acorda, criança, papai chegou!
@@ -97,7 +133,3 @@ MEMES
     Sky, Dispensado, soldado
     Sky, Câmbio, desligo
     Sky, Modo soneca
-
-Variações
-Você pode dizer “por favor”, “meu filho”, “meu amigo” antes ou depois do pedido.
-Use “Tchau, Sky” ou “Sky, tchau”. Evite pausas longas dentro da frase.

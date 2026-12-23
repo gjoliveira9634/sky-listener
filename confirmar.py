@@ -7,7 +7,7 @@ ACCEPTED = 42
 PROMPTS = {
     "factory": (
         "Restaurar configurações de fábrica?",
-        "Isso apaga os treinos de voz e as referências antigas deste computador. Os memes voltarão a ficar ativos.",
+        "Isso apaga os treinos e referências de voz. Só os quatro cumprimentos e as quatro despedidas de fábrica ficarão ativos. As frases excluídas voltarão como opcionais.",
         "A instalação e a inicialização com o Windows serão mantidas.",
     ),
     "legacy": (

@@ -441,68 +441,7 @@ CALLS = {
 }
 
 
-def normalize(text):
-    text = re.sub(r"\b8[. ]?000\b", "oito mil", text)
-    text = re.sub(r"\b8\b", "oito", text)
-    return re.sub("[^a-z]", "", unicodedata.normalize("NFD", text.lower()))
-
-
-phrases = {normalize(p) for group in CALLS.values() for p in group}
-name_pattern = r"(?:e|ei|hey|oi|o)?(?:sky|skay|iscai|esqui|skai|scai|scay|cai|cay|sica|skaie|ska)(?:daife|daif|daivi|dive|diving|daive|daivi|daiv|dai|divi|div|daivy)?"
-invocation = r"(?:eu|o)(?:lhe|li|le|l|te|ti)(?:invoco|invocou|envoco|invoku|invoca|invoque|invoko|imvoco|emvoco)"
-trigger = re.compile(
-    name_pattern
-    + "(?:"
-    + invocation
-    + "|"
-    + "|".join(
-        sorted(
-            phrases
-            | {
-                "abrooportal",
-                "abroportal",
-                "entrememcena",
-                "entraemcena",
-                "alresgate",
-                "acode",
-            }
-        )
-    )
-    + ")"
-)
-
-
-def tolerant(text):
-    if any(
-        w in text
-        for w in [
-            "nao",
-            "nunca",
-            "pareceu",
-            "parecia",
-            "parecer",
-            "inform",
-            "ninguem",
-            "sem",
-            "deixe",
-        ]
-    ):
-        return False
-    n = re.match(name_pattern, text)
-    if not n:
-        return False
-    rest = text[n.end() :]
-    if rest in ("aparica", "apareza", "aparessa", "apareca"):
-        return True
-    if re.fullmatch(r"(?:a|ah|ha)?p(?:a|e)?r(?:e|i)(?:c|ss|s|sc|z)(?:a|e|i)", rest):
-        return True
-    if re.fullmatch(
-        r"(?:eu|el|e|o)(?:lhe|le|li|ti|te|t|l)(?:in|en|im|em)v(?:o|u)(?:c|k|qu|g)(?:o|u|ou|a)",
-        rest,
-    ):
-        return True
-    return False
-
+normalize = commands.canonical
 
 POP = [
     ("Homem de Ferro", "Acorda, criança, papai chegou!"),
@@ -528,194 +467,22 @@ POP = [
 ]
 catalog = commands.catalog(CALLS, POP)
 folder = root / "profiles"
-profiles = commands.load_profiles(folder, catalog)
 pop_flag = root / "pop-desativado"
-pop_enabled = not pop_flag.exists()
+book = commands.PhraseBook(catalog, root / "frases.json")
+profiles = commands.load_profiles(folder, book.selected())
+legacy_keys = ("pop_" + commands.norm(POP[0][1]), "pop_" + commands.norm(POP[2][1]))
 
 
-def toggle_pop(icon, item):
-    global pop_enabled, generation
-    if pop_enabled:
-        pop_flag.touch()
-    else:
-        pop_flag.unlink(missing_ok=True)
-    pop_enabled = not pop_enabled
-    generation += 1
+def reload_phrases():
+    global profiles, refs
+    book.reload()
+    profiles = commands.load_profiles(folder, book.selected())
+    refs = load_refs()
     report_profiles()
 
 
-pop_forms = {normalize(line) for _, line in POP}
-pop_forms.update(
-    {
-        "naocontavamcomaminhaastuce",
-        "mestredosmagusapareca",
-        "ativarobatesinal",
-        "ativarobatsinal",
-        "naocontavamcomminhaastucia",
-        "naocontavamcomaminhaastucia",
-    }
-)
-stark = r"acorda(?:a)?crianca"
-home = r"o?papai(?:chegou|chego|shego)"
-chap = r"(?:oh|o|ou|ah)?eagora"
-help_me = r"quempodera(?:me|nos)defender"
-pop_pattern = re.compile(
-    "|".join(
-        [
-            stark + home,
-            chap + help_me,
-            r"pelospoderesdegr(?:ay|ei|a|e)s(?:kull|kul|col|co|cow|cou|cal|caul|coll)",
-            r"(?:accio|acio|axeo|axu|aksio|assio|assiu|acsio)" + name_pattern,
-            name_pattern
-            + r"(?:euescolhovoce|tomeapilulavermelha|ligueocapacitordefluxo|escolhaseulutador|chamaoadultoresponsavel)",
-        ]
-    )
-)
-
-
-def pop_match(t):
-    return pop_enabled and (t in pop_forms or bool(pop_pattern.fullmatch(t)))
-
-
-def fragment(t):
-    if pop_enabled:
-        for pattern, tag in (
-            (stark, "inicio_stark"),
-            (home, "fim_stark"),
-            (chap, "inicio_chap"),
-            (help_me, "fim_chap"),
-        ):
-            if re.fullmatch(pattern, t):
-                return tag
-    return None
-
-
-def join_call(result, pending, token, stamp):
-    if result in ("chamada", "acustica"):
-        return True
-    if not pending or pending[0] != token or stamp - pending[1] >= 4:
-        return False
-    return (pending[2], result) in [
-        ("nome", "complemento"),
-        ("inicio_stark", "fim_stark"),
-        ("inicio_chap", "fim_chap"),
-    ]
-
-
-address = r"(?:meu(?:filho|filio|fio|fi|amigo|querido|jovem|parceiro|consagrado|campeao|rei|garoto)|minha(?:filha|amiga|querida)|filhao|filhote|meufilho|porfavor|fazfavor)"
-before = re.compile("^" + address)
-after = re.compile(address + "$")
-extras = {
-    "aparecaai",
-    "apareceai",
-    "aparecaaqui",
-    "vemca",
-    "venhaca",
-    "vemaqui",
-    "chegamais",
-    "daumalo",
-    "acorda",
-    "acordaai",
-    "levanta",
-    "deoardasgracas",
-    "deascaras",
-    "mostreascaras",
-    "bora",
-    "boraacordar",
-    "aparecai",
-    "aparecalogo",
-    "venhaaqui",
-}
-
-
-def trim_address(t):
-    for _ in range(2):
-        t = after.sub("", before.sub("", t))
-    return t
-
-
-def natural(t):
-    n = re.match(name_pattern, t)
-    if not n:
-        return False
-    rest = trim_address(t[n.end() :])
-    if not rest or re.search(
-        "nao|nunca|pareceu|parecer|parecia|inform|ninguem|deixe", rest
-    ):
-        return False
-    return (
-        rest in extras
-        or rest in phrases
-        or tolerant("sky" + rest)
-        or bool(trigger.fullmatch("sky" + rest))
-        or pop_match("sky" + rest)
-    )
-
-
-def pop_flex(t):
-    if not pop_enabled or not t:
-        return False
-    # A recognizer may add a leading wake word. Keep the full quote mandatory.
-    bare = re.sub("^" + name_pattern, "", t, count=1)
-    for text in {t, bare}:
-        if pop_match(text):
-            return True
-        if re.fullmatch(
-            r"(?:ei|e|oh|o)?acord[aeou](?:a|de)?(?:crianc[ae]s?|crenca|crianca)(?:o)?(?:papai|papa|pai)(?:chegou|chego|shego|xegou)",
-            text,
-        ):
-            return True
-        if re.fullmatch(
-            r"(?:(?:oh|ou|o|ah|e){0,3})agoraquem(?:me|nos)?(?:podera|pudera|poderia)(?:me|nos|mi|nus)?defend(?:er|e)",
-            text,
-        ):
-            return True
-        if re.fullmatch(r"naocontava[mn]?com(?:a)?minhaastuci?a", text):
-            return True
-        if not 13 <= len(text) <= 42:
-            continue
-        import difflib
-
-        for p in pop_forms:
-            if (
-                len(p) < 13
-                or abs(len(p) - len(text)) > 3
-                or ("nao" in text) != ("nao" in p)
-            ):
-                continue
-            if (
-                text[:3] == p[:3]
-                and difflib.SequenceMatcher(None, text, p).ratio() >= 0.91
-            ):
-                return True
-    return False
-
-
-def piece_prefix(t):
-    if not t:
-        return False
-    if re.fullmatch(name_pattern + "(?:" + address + ")?", t) or re.fullmatch(
-        address, t
-    ):
-        return True
-    if t in commands.NORMAL or (pop_enabled and t in commands.MEMES):
-        return True
-    if not pop_enabled:
-        return False
-    return (len(t) >= 4 and any(p.startswith(t) for p in pop_forms)) or bool(
-        re.fullmatch(r"(?:oh|o|ou)?e?agora|acorda(?:a)?criancas?|acorda", t)
-    )
-
-
 def matches(text):
-    t = normalize(text)
-    return (
-        commands.formal(t)
-        or bool(trigger.fullmatch(t))
-        or tolerant(t)
-        or natural(t)
-        or pop_flex(t)
-    )
+    return book.classify(text) == "chamada"
 
 
 def show_calls():
@@ -724,30 +491,31 @@ def show_calls():
 
 def guide():
     lines = [
-        "SKY LISTENER   /   Guia de voz",
+        "SKY LISTENER   /   Guia de frases",
         "",
-        "Use Sky ou Skydive. Nas despedidas, diga também o nome.",
-        "A despedida silencia a voz e minimiza a caixa. O Listener continua pronto.",
-        "O Estúdio de voz permite gravar referências de cada frase.",
+        "DE FÁBRICA   •   Diga Sky ou Skydive no fim da frase.",
         "",
+        "Abrir                          Despedir",
     ]
+    for greeting, bye in zip(commands.GREETINGS, commands.GOODBYES):
+        lines.append(f"{greeting + ', Sky':<31}{bye}, Sky")
+    lines.extend(
+        [
+            "",
+            "Os quatro cumprimentos abrem a voz em qualquer horário. As quatro despedidas funcionam em qualquer sessão.",
+            "As demais frases começam desligadas. Use Configurações → Frases para ativar, desativar, excluir ou recuperar uma frase.",
+            "As frases abaixo são exemplos disponíveis. Consulte a aba Ativas para ver sua seleção atual.",
+        ]
+    )
     for cat in ("Formais", "Cotidianas", "Memes"):
-        lines.extend([cat.upper(), ""])
+        lines.extend(["", cat.upper() + "   /   OPCIONAIS"])
         for action in ("Abrir", "Despedir"):
-            lines.append("  " + action)
+            lines.extend(["", "  " + action])
             lines.extend(
                 "    " + phrase
                 for kind, act, phrase in catalog.values()
                 if kind == cat and act == action
             )
-            lines.append("")
-    lines.extend(
-        [
-            "Variações",
-            "Você pode dizer “por favor”, “meu filho”, “meu amigo” antes ou depois do pedido.",
-            "Use “Tchau, Sky” ou “Sky, tchau”. Evite pausas longas dentro da frase.",
-        ]
-    )
     return "\n".join(lines) + "\n"
 
 
@@ -873,8 +641,10 @@ def remove_legacy():
     report_profiles()
 
 
-def reference_hit(r, bank):
+def reference_hit(r, bank, active=None):
     for i in (0, 2):
+        if active is not None and legacy_keys[i // 2] not in active:
+            continue
         d1 = distance(r, bank[i])
         if d1 > 0.59:
             continue
@@ -882,19 +652,6 @@ def reference_hit(r, bank):
         if max(d1, d2) < 0.59 and (d1 + d2) / 2 < (0.515 if i == 0 else 0.535):
             return True
     return False
-
-
-def by_sound(m, a):
-    bank = refs
-    if not bank or not pop_enabled:
-        return False
-    first, last = bounds(a)
-    if not 55 <= last - first <= 160:
-        return False
-    try:
-        return reference_hit(features(m, a), bank)
-    except Exception:
-        return False
 
 
 def detect(m, data, memory=None, token=0, stamp=0):
@@ -932,83 +689,46 @@ def detect(m, data, memory=None, token=0, stamp=0):
             prev = memory[2]
         memory.clear()
 
-    def accepts(v):
-        return bool(v and (matches(v) or (prev and matches(prev + v))))
+    def route(text):
+        if not text:
+            return None
+        if prev:
+            joined = book.classify(prev + text)
+            if joined:
+                return joined
+        return book.classify(text)
 
-    if commands.closing(t, pop_enabled) or (
-        prev and commands.closing(prev + t, pop_enabled)
-    ):
-        return "despedida"
-    if accepts(t):
-        return "chamada"
-    if (
-        profiles
-        and peak > 0.012
-        and not re.search("nao|nunca|pareceu|naoquero|ajudar", t)
-    ):
+    result = route(t)
+    if result:
+        return result
+    # A disabled phrase cannot trigger a retry, legacy match or stored voice profile.
+    negative = re.search(
+        "nao|nunca|pareceu|parecia|parecer|inform|ajudar|disse|falei|digite|repita|escrev",
+        t,
+    )
+    old = bool(refs and any(k in book.active for k in legacy_keys))
+    if not negative and (profiles or old) and peak > 0.012:
         first, final = bounds(a[:-6240])
         if 24 <= final - first <= 280:
-            action = commands.closest(
-                features(m, a[:-6240], 24), profiles, catalog, distance, pop_enabled
-            )
-            if action:
-                return "despedida" if action == "Despedir" else "acustica"
-    if (
-        pop_enabled
-        and refs
-        and peak > 0.015
-        and not re.search("nao|nunca|onibus|ajudar|inform|pareceu", t)
-        and by_sound(m, a[:-6240])
-    ):
-        return "acustica"
-    # Only reconsider a substantial unclear segment. Never override explicit negatives.
-    if (
-        len(a) > 23000
-        and peak > 0.025
-        and not re.search(
-            "nao|nunca|inform|pareceu|parecia|parecer|ajudar|sem|deixe", t
-        )
-        and (not piece_prefix(t) or re.fullmatch(name_pattern, t))
-    ):
+            r = features(m, a[:-6240], 24)
+            if profiles:
+                action = commands.closest(r, profiles, book.selected(), distance)
+                if action:
+                    return "despedida" if action == "Despedir" else "acustica"
+            if old and reference_hit(r, refs, book.active):
+                return "acustica"
+    if len(a) > 23000 and peak > 0.025 and not negative and t not in book.prefixes:
         second = read(np.pad(a, (0, 9600)), None)
-        if commands.closing(second, pop_enabled) and not re.search(
-            "disse|falei|escrev|repita|digite", t
-        ):
-            return "despedida"
-        if accepts(second):
-            return "chamada"
-        if piece_prefix(second):
+        result = route(second)
+        if result:
+            return result
+        if second in book.prefixes:
             t = second
     if memory is not None:
-        start = prev + t if prev and piece_prefix(prev + t) else t
-        if piece_prefix(start):
-            memory[:] = [token, stamp, start]
-    piece = fragment(t)
-    if piece:
-        return piece
-    if re.fullmatch(name_pattern, t):
-        return "nome"
-    if t and matches("sky" + t):
-        return "complemento"
-    if re.match(name_pattern, t):
-        suffix = t[re.match(name_pattern, t).end() :]
-        if "nao" in suffix:
+        prefix = prev + t if prev and prev + t in book.prefixes else t
+        if prefix in book.prefixes:
+            memory[:] = [token, stamp, prefix]
             return "parcial"
-        if len(suffix) <= 18 and len(suffix) >= 4:
-            import difflib
-
-            near = max(
-                (difflib.SequenceMatcher(None, suffix, p).ratio(), p) for p in phrases
-            )
-            if (
-                near[0] >= 0.85
-                and near[1] in ("apareca", "eulheinvoco", "euteinvoco")
-                and not re.search("pareceu|parecer|apareci|inform", suffix)
-            ):
-                return "chamada"
-            if near[0] > 0.48:
-                return "proxima " + near[1] + " " + str(round(near[0] * 100)) + "%"
-        return "parcial"
     return "outra" if t else "incerta"
 
 
@@ -1087,13 +807,13 @@ def report(field, value):
         pass
 
 
-def enrollment():
-    global paused, generation, refs, profiles, pop_enabled
+def enrollment(panel="calibrar.py"):
+    global paused, generation
     if not studio_lock.acquire(False):
         return
     prior = paused
     try:
-        if busy.locked() or listening():
+        if busy.locked() or (panel == "calibrar.py" and listening()):
             icon.notify(
                 "Aguarde o fim da sessão de voz do Skydive antes de gravar.",
                 "Sky Listener",
@@ -1106,37 +826,44 @@ def enrollment():
                 "Não foi possível liberar o microfone. Tente de novo.", "Sky Listener"
             )
             return
-        status("Estúdio de voz • escuta pausada", "#566977")
+        status("Ajustes • escuta pausada", "#566977")
         subprocess.run(
-            [sys.executable, str(project / "calibrar.py"), "--tray"],
+            [sys.executable, str(project / panel), "--tray"],
             cwd=project,
             check=True,
         )
     except Exception as exc:
         report("Estúdio", type(exc).__name__)
         icon.notify(
-            "Não foi possível abrir a calibração. Confira a instalação.", "Sky Listener"
+            "Não foi possível abrir os ajustes. Confira a instalação.", "Sky Listener"
         )
     finally:
-        refs = load_refs()
-        profiles = commands.load_profiles(folder, catalog)
-        pop_enabled = not pop_flag.exists()
-        report_profiles()
-        generation += 1
-        paused = prior
-        studio_lock.release()
-        icon.update_menu()
+        try:
+            reload_phrases()
+        finally:
+            generation += 1
+            paused = prior
+            studio_lock.release()
+            icon.update_menu()
 
 
-def open_studio():
+def open_panel(panel):
     def run():
         comtypes.CoInitialize()
         try:
-            enrollment()
+            enrollment(panel)
         finally:
             comtypes.CoUninitialize()
 
     threading.Thread(target=run, daemon=True).start()
+
+
+def open_studio():
+    open_panel("calibrar.py")
+
+
+def manage_phrases():
+    open_panel("frases.py")
 
 
 def report_profiles():
@@ -1144,7 +871,8 @@ def report_profiles():
         "Referências",
         f"{len(profiles)} frases treinadas • {len(refs)} amostras anteriores",
     )
-    report("Memes", "Ativados" if pop_enabled else "Desativados")
+    n = sum(1 for k in book.active if catalog[k][1] == "Abrir")
+    report("Frases", f"{n} chamadas • {len(book.active) - n} despedidas")
 
 
 def test_voice():
@@ -1198,7 +926,6 @@ def launch(origin="Voz", timing=None):
 
 def decode(m):
     memory = []
-    pending = None
     while not stop.is_set():
         try:
             token, stamp, end, data = jobs.get(timeout=1)
@@ -1218,12 +945,7 @@ def decode(m):
                 {
                     "despedida": "Despedida reconhecida",
                     "acustica": "Referência acústica reconhecida",
-                    "inicio_stark": "Início de chamada",
-                    "inicio_chap": "Início de chamada",
-                    "fim_chap": "Fim de chamada",
-                    "fim_stark": "Fim de chamada",
-                    "nome": "Nome isolado",
-                    "complemento": "Frase sem nome",
+                    "desativada": "Frase opcional desativada",
                     "chamada": "Chamada completa",
                     "parcial": "Nome com frase diferente",
                     "outra": "Não corresponde",
@@ -1232,17 +954,11 @@ def decode(m):
                 }.get(result, result),
             )
             if result == "despedida":
-                pending = None
                 memory.clear()
                 if stamp > last and time.monotonic() - stamp < 4:
                     farewell()
                 continue
-            ok = join_call(result, pending, token, stamp)
-            pending = (
-                (token, stamp, result)
-                if result in ("nome", "inicio_stark", "inicio_chap")
-                else None
-            )
+            ok = result in ("chamada", "acustica")
             if ok and stamp - last > 6 and time.monotonic() - stamp < 9:
                 launch(
                     "Chamada por referência acústica"
@@ -1349,6 +1065,7 @@ def clear_personalization():
         (folder / (key + ".npz")).unlink(missing_ok=True)
     references_path.unlink(missing_ok=True)
     pop_flag.unlink(missing_ok=True)
+    book.path.unlink(missing_ok=True)
 
 
 def factory_reset(icon, item):
@@ -1371,7 +1088,7 @@ def request_confirmation(icon, kind):
 
 
 def confirm_in_background(icon, kind):
-    global refs, profiles, pop_enabled, generation, last
+    global generation, last
     try:
         if stop.wait(0.12):
             return
@@ -1407,10 +1124,7 @@ def confirm_in_background(icon, kind):
                     "Treinos removidos e preferências restauradas.", "Sky Listener"
                 )
             finally:
-                refs = load_refs()
-                profiles = commands.load_profiles(folder, catalog)
-                pop_enabled = not pop_flag.exists()
-                report_profiles()
+                reload_phrases()
                 generation += 1
                 restart_audio.set()
         finally:
@@ -1450,14 +1164,9 @@ def tray_menu():
         ),
     )
     settings = Menu(
+        Item("Frases…", manage_phrases, enabled=available),
         Item("Estúdio de voz…", open_studio, enabled=available),
         Item("Guia de frases", show_calls),
-        Item(
-            "Memes e cultura pop",
-            toggle_pop,
-            checked=lambda item: pop_enabled,
-            enabled=available,
-        ),
         Menu.SEPARATOR,
         Item("Skydive", skydive),
         Item("Ver diagnóstico", diagnostic),
