@@ -364,7 +364,7 @@ def farewell():
         report("Despedida", type(exc).__name__)
         status("Confira o microfone do Skydive", "#AC6308")
     finally:
-        last = time.monotonic() - 5.3
+        last = time.monotonic() - 0.5
         comtypes.CoUninitialize()
         busy.release()
 
@@ -717,7 +717,7 @@ def detect(m, data, memory=None, token=0, stamp=0):
                     return "despedida" if action == "Despedir" else "acustica"
             if old and reference_hit(r, refs, book.active):
                 return "acustica"
-    if len(a) > 23000 and peak > 0.025 and not negative and t not in book.prefixes:
+    if len(a) > 18000 and peak > 0.015 and not negative and t not in book.prefixes:
         second = read(np.pad(a, (0, 9600)), None)
         result = route(second)
         if result:
@@ -786,6 +786,15 @@ def close(icon, item):
 
 
 busy = threading.Lock()
+opening = threading.Event()
+last_open_start = 0.0
+REPEAT_DELAY = 1.2
+
+
+def timely_goodbye(stamp, now):
+    return 0 <= now - stamp < 6 and stamp > last_open_start
+
+
 stats = {
     "Entrada": "Aguardando",
     "Último trecho": "Nenhum",
@@ -884,12 +893,13 @@ def diagnostic():
 
 
 def launch(origin="Voz", timing=None):
-    global last
+    global last, last_open_start
     if not busy.acquire(False):
         return
     comtypes.CoInitialize()
     try:
-        last = time.monotonic()
+        last_open_start = time.monotonic()
+        opening.set()
         report("Última chamada", origin)
         status("Chamando o Skydive…")
         begin = time.monotonic()
@@ -922,6 +932,7 @@ def launch(origin="Voz", timing=None):
         last = time.monotonic()
         comtypes.CoUninitialize()
         busy.release()
+        opening.clear()
 
 
 def decode(m):
@@ -955,11 +966,23 @@ def decode(m):
             )
             if result == "despedida":
                 memory.clear()
-                if stamp > last and time.monotonic() - stamp < 4:
+                # A short goodbye can arrive while the tray's manual test is opening voice.
+                while (
+                    opening.is_set()
+                    and time.monotonic() - stamp < 6
+                    and not stop.wait(0.05)
+                ):
+                    pass
+                if (
+                    token == generation
+                    and not paused
+                    and not stop.is_set()
+                    and timely_goodbye(stamp, time.monotonic())
+                ):
                     farewell()
                 continue
             ok = result in ("chamada", "acustica")
-            if ok and stamp - last > 6 and time.monotonic() - stamp < 9:
+            if ok and stamp - last > REPEAT_DELAY and time.monotonic() - stamp < 6:
                 launch(
                     "Chamada por referência acústica"
                     if result == "acustica"
@@ -1023,7 +1046,7 @@ def capture():
                         end = time.monotonic()
                     if (
                         audio
-                        and not busy.locked()
+                        and (not busy.locked() or opening.is_set())
                         and not paused
                         and not restart_audio.is_set()
                     ):

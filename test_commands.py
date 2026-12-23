@@ -171,3 +171,9 @@ class Commands(unittest.TestCase):
             self.assertEqual(part("Sky!", 2), "despedida")
             part("Até logo", 3)
             self.assertNotEqual(part("Skydive!", 9), "despedida")
+
+    def test_goodbye_during_startup(self):
+        with patch.object(app, "last_open_start", 10), patch.object(app, "last", 13):
+            self.assertTrue(app.timely_goodbye(12, 13.5))
+            self.assertFalse(app.timely_goodbye(9, 13.5))
+            self.assertFalse(app.timely_goodbye(12, 19))
