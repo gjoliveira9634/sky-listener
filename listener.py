@@ -862,17 +862,11 @@ refs = load_refs()
 
 
 def forget_refs(icon, item):
+    return request_confirmation(icon, "legacy")
+
+
+def remove_legacy():
     global refs, generation
-    if (
-        user.MessageBoxW(
-            None,
-            "Apagar as quatro referências acústicas deste PC? As frases por texto continuam disponíveis.",
-            "Sky Listener",
-            0x124,
-        )
-        != 6
-    ):
-        return
     references_path.unlink(missing_ok=True)
     refs = ()
     generation += 1
@@ -1358,50 +1352,78 @@ def clear_personalization():
 
 
 def factory_reset(icon, item):
-    global refs, profiles, pop_enabled, generation, last
-    if studio_lock.locked() or busy.locked():
-        icon.notify("Aguarde o fim da ação atual.", "Sky Listener")
-        return
-    if (
-        user.MessageBoxW(
-            None,
-            "Apagar os treinos de voz e restaurar as configurações de fábrica?\n\n"
-            "Todos os treinos e referências antigas serão apagados deste PC e os memes voltarão a ficar ativos. "
-            "Não será possível desfazer.\n\nA instalação e a opção de iniciar com o Windows serão mantidas.",
-            "Sky Listener • Restaurar configurações de fábrica",
-            0x134,
-        )
-        != 6
-    ):
-        return
+    return request_confirmation(icon, "factory")
+
+
+def request_confirmation(icon, kind):
+    # Let the native popup finish processing the click before creating a dialog.
     if not studio_lock.acquire(False):
         return
+    worker = threading.Thread(
+        target=confirm_in_background, args=(icon, kind), daemon=True
+    )
     try:
-        if not busy.acquire(False):
-            icon.notify("Aguarde a ação atual e tente de novo.", "Sky Listener")
+        worker.start()
+        return worker
+    except RuntimeError:
+        studio_lock.release()
+        raise
+
+
+def confirm_in_background(icon, kind):
+    global refs, profiles, pop_enabled, generation, last
+    try:
+        if stop.wait(0.12):
             return
-        try:
-            generation += 1
-            last = 0
-            clear_personalization()
-            icon.notify("Treinos removidos e preferências restauradas.", "Sky Listener")
-        except OSError:
+        dialog = subprocess.run(
+            [sys.executable, str(project / "confirmar.py"), kind],
+            cwd=project,
+            check=False,
+        )
+        if stop.is_set() or dialog.returncode == 0:
+            return
+        if dialog.returncode != 42:
             icon.notify(
-                "Alguns arquivos não puderam ser removidos. Confira as permissões da pasta.",
+                "Não foi possível abrir a confirmação. Nenhum dado foi apagado.",
                 "Sky Listener",
             )
-        finally:
+            return
+        if not busy.acquire(False):
+            icon.notify(
+                "Aguarde o fim da ação atual e tente novamente.", "Sky Listener"
+            )
+            return
+        try:
+            if kind == "legacy":
+                remove_legacy()
+                return
+            if kind != "factory":
+                return
+            generation += 1
+            last = 0
             try:
+                clear_personalization()
+                icon.notify(
+                    "Treinos removidos e preferências restauradas.", "Sky Listener"
+                )
+            finally:
                 refs = load_refs()
                 profiles = commands.load_profiles(folder, catalog)
                 pop_enabled = not pop_flag.exists()
                 report_profiles()
-            finally:
                 generation += 1
                 restart_audio.set()
-                busy.release()
+        finally:
+            busy.release()
+    except OSError:
+        icon.notify(
+            "Não foi possível concluir a ação. Confira os arquivos do aplicativo.",
+            "Sky Listener",
+        )
     finally:
         studio_lock.release()
+        if not stop.is_set():
+            icon.update_menu()
 
 
 def tray_menu():

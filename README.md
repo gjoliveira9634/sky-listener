@@ -16,6 +16,8 @@ O clique direito mostra três opções.
 | **Resetar** | Reinicia a captura no microfone padrão, mantendo os treinos, as preferências e a pausa. |
 | **Restaurar configurações de fábrica…** | Pede confirmação antes de apagar os treinos e as referências antigas e reativar os memes. Preserva o modelo, a instalação e a inicialização com o Windows. |
 
+Na confirmação de restauração, escolha **Não**, pressione **Esc** ou **Enter**, ou feche pelo **X** para cancelar. Apenas **Sim** confirma a exclusão.
+
 Para fechar o Listener, use **Configurações → Sair**. Para silenciar o próprio Skydive, use **Configurações → Skydive → Silenciar e recolher** ou diga “Tchau, Sky!”.
 
 ## Experimente
