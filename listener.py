@@ -1022,6 +1022,10 @@ def picture(color):
     im = Image.new("RGBA", (64, 64))
     d = ImageDraw.Draw(im)
     d.ellipse((1, 1, 62, 62), fill=color)
+    if color == "#687681":
+        for x in (19, 36):
+            d.rounded_rectangle((x, 16, x + 9, 48), 3, fill="white")
+        return im
     d.rounded_rectangle((25, 11, 39, 37), 7, fill="white")
     d.arc((18, 17, 46, 44), 0, 180, fill="white", width=4)
     d.line((32, 43, 32, 51), fill="white", width=4)
@@ -1032,6 +1036,7 @@ def picture(color):
 studio_lock = threading.Lock()
 mic_free = threading.Event()
 mic_free.set()
+restart_audio = threading.Event()
 stop = threading.Event()
 paused = False
 generation = 0
@@ -1040,6 +1045,8 @@ last = 0
 
 
 def status(msg, col="#086483"):
+    if paused and not studio_lock.locked():
+        msg, col = "Pausado • Clique para retomar", "#687681"
     icon.title = "Sky Listener • " + msg
     icon.icon = picture(col)
     try:
@@ -1050,12 +1057,17 @@ def status(msg, col="#086483"):
 
 def toggle(icon, item):
     global paused, generation
+    if studio_lock.locked():
+        return
     paused = not paused
     generation += 1
+    restart_audio.set()
+    status("Retomando escuta…")
 
 
 def close(icon, item):
     stop.set()
+    restart_audio.set()
     icon.stop()
 
 
@@ -1260,10 +1272,11 @@ def capture():
     while not stop.is_set():
         if paused:
             status("Pausado", "#687681")
-            while paused and not stop.wait(0.2):
+            while paused and not stop.wait(0.1):
                 pass
             continue
         try:
+            restart_audio.clear()
             mic_free.clear()
             if paused:
                 continue
@@ -1273,11 +1286,11 @@ def capture():
                 samplerate=16000, channels=1, dtype="int16", blocksize=480
             ) as stream:
                 device = "Microfone padrão"
-                status("Diga “Sky, apareça, meu filho!”")
+                status("Escutando • Clique para pausar")
                 report("Entrada", device)
                 peak = 0
                 refresh = time.monotonic()
-                while not paused and not stop.is_set():
+                while not paused and not stop.is_set() and not restart_audio.is_set():
                     block, overflow = stream.read(480)
                     if overflow:
                         det.reset()
@@ -1298,7 +1311,12 @@ def capture():
                     audio = det.push(bytes(block))
                     if not audio and det.active and det.silence == 0:
                         end = time.monotonic()
-                    if audio and not busy.locked() and not paused:
+                    if (
+                        audio
+                        and not busy.locked()
+                        and not paused
+                        and not restart_audio.is_set()
+                    ):
                         if jobs.full():
                             try:
                                 jobs.get_nowait()
@@ -1308,9 +1326,134 @@ def capture():
         except Exception as e:
             report("Entrada", type(e).__name__)
             status("Verifique o microfone • " + type(e).__name__, "#b33230")
-            stop.wait(3)
+            restart_audio.wait(3)
         finally:
             mic_free.set()
+
+
+def reset_listener(icon, item):
+    """Reopen the default input without unloading the model or losing preferences."""
+    global generation, last
+    if studio_lock.locked() or busy.locked():
+        icon.notify("Aguarde o fim da ação atual.", "Sky Listener")
+        return
+    generation += 1
+    last = 0
+    restart_audio.set()
+    report("Escuta", "Reiniciada" if not paused else "Pausa mantida")
+    if paused:
+        icon.notify(
+            "A escuta continua pausada. Clique no ícone para retomar.", "Sky Listener"
+        )
+
+
+def clear_personalization():
+    # Only remove known, app-owned files. Do not follow a redirected profiles directory.
+    if folder.is_symlink() or folder.is_junction():
+        raise OSError("Pasta de treinos redirecionada")
+    for key in catalog:
+        (folder / (key + ".npz")).unlink(missing_ok=True)
+    references_path.unlink(missing_ok=True)
+    pop_flag.unlink(missing_ok=True)
+
+
+def factory_reset(icon, item):
+    global refs, profiles, pop_enabled, generation, last
+    if studio_lock.locked() or busy.locked():
+        icon.notify("Aguarde o fim da ação atual.", "Sky Listener")
+        return
+    if (
+        user.MessageBoxW(
+            None,
+            "Apagar os treinos de voz e restaurar as configurações de fábrica?\n\n"
+            "Todos os treinos e referências antigas serão apagados deste PC e os memes voltarão a ficar ativos. "
+            "Não será possível desfazer.\n\nA instalação e a opção de iniciar com o Windows serão mantidas.",
+            "Sky Listener • Restaurar configurações de fábrica",
+            0x134,
+        )
+        != 6
+    ):
+        return
+    if not studio_lock.acquire(False):
+        return
+    try:
+        if not busy.acquire(False):
+            icon.notify("Aguarde a ação atual e tente de novo.", "Sky Listener")
+            return
+        try:
+            generation += 1
+            last = 0
+            clear_personalization()
+            icon.notify("Treinos removidos e preferências restauradas.", "Sky Listener")
+        except OSError:
+            icon.notify(
+                "Alguns arquivos não puderam ser removidos. Confira as permissões da pasta.",
+                "Sky Listener",
+            )
+        finally:
+            try:
+                refs = load_refs()
+                profiles = commands.load_profiles(folder, catalog)
+                pop_enabled = not pop_flag.exists()
+                report_profiles()
+            finally:
+                generation += 1
+                restart_audio.set()
+                busy.release()
+    finally:
+        studio_lock.release()
+
+
+def tray_menu():
+    Item, Menu = pystray.MenuItem, pystray.Menu
+
+    def available(item):
+        return not studio_lock.locked()
+
+    skydive = Menu(
+        Item("Abrir em texto", show_composer, enabled=available),
+        Item("Testar voz", test_voice, enabled=available),
+        Item(
+            "Silenciar e recolher",
+            lambda: threading.Thread(target=farewell, daemon=True).start(),
+            enabled=available,
+        ),
+        Menu.SEPARATOR,
+        Item(
+            "Autorizar voz e janela nesta sessão",
+            authorize,
+            enabled=lambda item: (
+                (project / "SkyListener.exe").is_file() and not voice_key.enabled()
+            ),
+        ),
+    )
+    settings = Menu(
+        Item("Estúdio de voz…", open_studio, enabled=available),
+        Item("Guia de frases", show_calls),
+        Item(
+            "Memes e cultura pop",
+            toggle_pop,
+            checked=lambda item: pop_enabled,
+            enabled=available,
+        ),
+        Menu.SEPARATOR,
+        Item("Skydive", skydive),
+        Item("Ver diagnóstico", diagnostic),
+        Item(
+            "Apagar referências antigas…",
+            forget_refs,
+            visible=lambda item: bool(refs),
+            enabled=available,
+        ),
+        Menu.SEPARATOR,
+        Item("Sair", close),
+    )
+    return Menu(
+        Item("Alternar escuta", toggle, default=True, visible=False),
+        Item("Configurações", settings),
+        Item("Resetar", reset_listener, enabled=available),
+        Item("Restaurar configurações de fábrica…", factory_reset, enabled=available),
+    )
 
 
 if __name__ == "__main__":
@@ -1330,56 +1473,8 @@ if __name__ == "__main__":
             None, "Execute instalar.cmd antes de iniciar.", "Sky Listener", 16
         )
         sys.exit(1)
-    Item = pystray.MenuItem
     icon = pystray.Icon(
-        "SkyListener",
-        picture("#086483"),
-        "Sky Listener • Carregando",
-        pystray.Menu(
-            Item(
-                "Estúdio de voz…",
-                open_studio,
-                enabled=lambda item: not studio_lock.locked(),
-            ),
-            Item("Guia de frases", show_calls),
-            Item(
-                "Apagar referências antigas…",
-                forget_refs,
-                enabled=lambda item: bool(refs) and not studio_lock.locked(),
-            ),
-            Item(
-                "Memes e cultura pop",
-                toggle_pop,
-                checked=lambda item: pop_enabled,
-                enabled=lambda item: not studio_lock.locked(),
-            ),
-            Item(
-                lambda item: "Retomar escuta" if paused else "Pausar escuta",
-                toggle,
-                enabled=lambda item: not studio_lock.locked(),
-                default=True,
-            ),
-            Item(
-                "Autorizar voz e janela nesta sessão",
-                authorize,
-                enabled=lambda item: (
-                    (project / "SkyListener.exe").is_file() and not voice_key.enabled()
-                ),
-            ),
-            Item(
-                "Testar voz do Skydive",
-                test_voice,
-                enabled=lambda item: not studio_lock.locked(),
-            ),
-            Item("Ver diagnóstico", diagnostic),
-            Item("Abrir em texto", show_composer),
-            Item(
-                "Silenciar e recolher",
-                lambda: threading.Thread(target=farewell, daemon=True).start(),
-            ),
-            pystray.Menu.SEPARATOR,
-            Item("Sair", close),
-        ),
+        "SkyListener", picture("#086483"), "Sky Listener • Carregando", tray_menu()
     )
 
     def setup(icon):

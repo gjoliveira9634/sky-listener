@@ -4,6 +4,20 @@
 
 Projeto independente da comunidade, sem vínculo com a OpenAI. Requer acesso ao Skydive no aplicativo ChatGPT para Windows.
 
+## Um clique para pausar
+
+Clique com o botão esquerdo no ícone da bandeja para pausar a escuta do Listener. O microfone azul dá lugar a um ícone cinza de pausa. Clique novamente para retomar. Durante o Estúdio de voz, a escuta fica suspensa automaticamente.
+
+O clique direito mostra três opções.
+
+| Opção | Efeito |
+| --- | --- |
+| **Configurações** | Estúdio de voz, guia de frases, memes, controles do Skydive, diagnóstico e saída. |
+| **Resetar** | Reinicia a captura no microfone padrão, mantendo os treinos, as preferências e a pausa. |
+| **Restaurar configurações de fábrica…** | Pede confirmação antes de apagar os treinos e as referências antigas e reativar os memes. Preserva o modelo, a instalação e a inicialização com o Windows. |
+
+Para fechar o Listener, use **Configurações → Sair**. Para silenciar o próprio Skydive, use **Configurações → Skydive → Silenciar e recolher** ou diga “Tchau, Sky!”.
+
 ## Experimente
 
 | Estilo | Abrir | Despedir |
@@ -13,7 +27,7 @@ Projeto independente da comunidade, sem vínculo com a OpenAI. Requer acesso ao 
 | Memes | Acorda, criança, papai chegou! | Sky, missão cumprida! |
 | Memes | Oh! E agora, quem poderá nos defender? | Volte para a Batcaverna, Sky! |
 
-[Veja todas as frases](Chamadas.txt) ou abra **Guia de frases** na bandeja. A lista tem 48 chamadas e 28 despedidas. Nas despedidas, diga Sky ou Skydive no início ou no fim. “Até mais” sozinho é ignorado. Desmarque **Memes e cultura pop** para manter apenas as frases formais e cotidianas, inclusive durante filmes.
+[Veja todas as frases](Chamadas.txt) ou abra **Configurações → Guia de frases** na bandeja. A lista tem 48 chamadas e 28 despedidas. Nas despedidas, diga Sky ou Skydive no início ou no fim. “Até mais” sozinho é ignorado. Desmarque **Configurações → Memes e cultura pop** para manter apenas as frases formais e cotidianas, inclusive durante filmes.
 
 ### O que acontece ao se despedir
 
@@ -21,7 +35,7 @@ Projeto independente da comunidade, sem vínculo com a OpenAI. Requer acesso ao 
 2. Com a voz inativa, oculta o campo e a camada transparente que recebe os cliques. Não envia Esc, não limpa rascunhos nem solicita cancelamento de tarefas. Se a voz continuar ativa, ele avisa e mantém a caixa acessível.
 3. A próxima chamada restaura o assistente. A proteção de seis segundos contra aberturas repetidas permite despedidas após a conexão.
 
-A interface do Skydive varia entre versões. O comando de voz pode ser ouvido pelo próprio Skydive enquanto ele estiver conectado. Confira o indicador de áudio antes de conversar sobre algo privado. Use **Silenciar e recolher** no menu para fazer o mesmo sem falar.
+A interface do Skydive varia entre versões. O comando de voz pode ser ouvido pelo próprio Skydive enquanto ele estiver conectado. Confira o indicador de áudio antes de conversar sobre algo privado. Use **Configurações → Skydive → Silenciar e recolher** para fazer o mesmo sem falar.
 
 ## Instalação no Windows x64
 
@@ -38,11 +52,11 @@ Saia do Listener antes de atualizar a pasta. Mantenha a sua pasta privada `.loca
 
 ## Se o Skydive abrir em texto
 
-Use **Testar voz do Skydive** e **Ver diagnóstico** no menu do ícone. Se o Skydive estiver em um nível de permissões mais alto, o Windows pode impedir o envio do atalho. Você pode pressionar **Ctrl+D** manualmente ou optar pelo auxiliar abaixo.
+Use **Configurações → Skydive → Testar voz** e **Configurações → Ver diagnóstico**. Se o Skydive estiver em um nível de permissões mais alto, o Windows pode impedir o envio do atalho. Você pode pressionar **Ctrl+D** manualmente ou optar pelo auxiliar abaixo.
 
 ### Atalho automático opcional
 
-Revise [SkyListener.cs](SkyListener.cs) antes de usar. Execute **compilar-atalho.cmd** com o compilador C# do .NET Framework de 64 bits disponível no Windows. No menu do Listener, escolha **Autorizar voz e janela nesta sessão**. Confira o caminho do executável local antes de aceitar a solicitação de administrador. O binário compilado localmente não é assinado.
+Revise [SkyListener.cs](SkyListener.cs) antes de usar. Execute **compilar-atalho.cmd** com o compilador C# do .NET Framework de 64 bits disponível no Windows. No menu do Listener, escolha **Configurações → Skydive → Autorizar voz e janela nesta sessão**. Confira o caminho do executável local antes de aceitar a solicitação de administrador. O binário compilado localmente não é assinado.
 
 O processo de áudio permanece sem elevação. O auxiliar verifica a janela em foco, o processo e o pacote do Skydive antes de enviar Ctrl+D. Também pode acionar os controles de voz por acessibilidade e ocultar ou restaurar a caixa verificada do Skydive. Ele não usa o botão genérico de parar tarefas. Ele encerra quando o Listener sai. Recuse o pedido se não confiar no executável. Não execute o Python ou o instalador como administrador.
 
@@ -52,7 +66,7 @@ O processo de áudio permanece sem elevação. O auxiliar verifica a janela em f
 
 O treino é opcional. O reconhecimento por texto funciona de imediato. Use a calibração para frases que o modelo confunde com frequência.
 
-1. Com a voz do Skydive desligada, abra **Estúdio de voz** no ícone da bandeja. O Listener pausa a escuta. Também é possível abrir **calibrar.cmd** quando o Listener estiver encerrado.
+1. Com a voz do Skydive desligada, abra **Configurações → Estúdio de voz** no ícone da bandeja. O Listener pausa a escuta. Também é possível abrir **calibrar.cmd** quando o Listener estiver encerrado.
 2. Escolha o estilo, a ação e uma frase. Clique em **Gravar** e fale naturalmente. A gravação termina depois da pausa, ao clicar em **Parar** ou em seis segundos.
 3. Use **Ouvir** para conferir a prévia. **Regravar** substitui a tentativa. **Descartar** limpa o treino pendente.
 4. Clique em **Usar amostra**, repita a frase e confirme em **Salvar treino**. Se as amostras divergirem, refaça a segunda. **Concluir** devolve o controle ao Listener e preserva o estado de pausa anterior.
@@ -61,18 +75,18 @@ O treino compara duas referências acústicas locais com as falas futuras. Não 
 
 ## Privacidade e controle
 
-- O microfone fica em uso durante a escuta. Use **Pausar escuta** ou **Sair** para liberá-lo no Listener.
+- O microfone fica em uso durante a escuta. Clique no ícone ou use **Configurações → Sair** para liberá-lo no Listener.
 - O Listener processa trechos em memória. Não salva gravações nem transcrições completas. O diagnóstico local pode registrar horários, nível de áudio, correspondência aproximada com comandos e tempos de resposta.
-- As referências confirmadas ficam em `.local/profiles/` por frase. Instalações anteriores podem manter `.local/referencias.npz`, removível pelo menu **Apagar referências antigas**. São dados pessoais. Mantenha a pasta privada e fora de diretórios sincronizados.
-- Uma gravação, outra pessoa ou a TV pode ativar o assistente. O reconhecimento não autentica o locutor. Desmarque **Memes e cultura pop** para evitar surpresas durante o filme.
+- As referências confirmadas ficam em `.local/profiles/` por frase. Instalações anteriores podem manter `.local/referencias.npz`, removível pelo menu **Configurações → Apagar referências antigas**. São dados pessoais. Mantenha a pasta privada e fora de diretórios sincronizados.
+- Uma gravação, outra pessoa ou a TV pode ativar o assistente. O reconhecimento não autentica o locutor. Desmarque **Configurações → Memes e cultura pop** para evitar surpresas durante o filme.
 - Ao entrar em voz, o próprio Skydive pode compartilhar áudio e tela e consumir o uso da sua conta. Confira as [orientações da OpenAI](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows). Pausar o Listener não encerra uma sessão do Skydive.
 
 ## Solução de problemas
 
 | Sintoma | O que verificar |
 | --- | --- |
-| Nenhuma reação | Em **Ver diagnóstico**, confira o pico do microfone e a última chamada. Reinicie o Listener se trocou o dispositivo padrão. |
-| A despedida não recolheu a caixa | Verifique **Ver diagnóstico**. Se o microfone ainda estiver ativo, silencie-o no próprio Skydive. Confira a autorização e a versão do auxiliar. |
+| Nenhuma reação | Em **Configurações → Ver diagnóstico**, confira o pico do microfone e a última chamada. Use **Resetar** se trocou o dispositivo padrão. |
+| A despedida não recolheu a caixa | Confira **Configurações → Ver diagnóstico**. Se o microfone ainda estiver ativo, silencie-o no próprio Skydive. Confira a autorização e a versão do auxiliar. |
 | Fica em “Starting voice…” | Teste Ctrl+D manualmente no Skydive e confira a conexão. A abertura da janela e a confirmação do microfone são etapas separadas. |
 | Não encontra o aplicativo | A integração depende do registro do Skydive no menu Iniciar e de detalhes da versão do ChatGPT para Windows. Atualizações podem exigir ajustes. |
 | Erro no download | Verifique a conexão e rode **instalar.cmd** novamente. Se o hash mudou, verifique a origem do modelo antes de atualizar os hashes. |
