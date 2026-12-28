@@ -22,13 +22,13 @@ FONT = "Segoe UI"
 
 
 class Studio:
-    def __init__(self, win):
+    def __init__(self, win, phrase_key=None):
         self.win = win
         self.q = queue.Queue()
         self.stop = threading.Event()
         self.data = self.ref = self.first = self.model = None
         self.state = "loading"
-        self.key = None
+        self.key = phrase_key
         self.saved = set(app.profiles)
         win.title("Sky Listener  •  Estúdio de voz")
         win.configure(bg=BG)
@@ -96,7 +96,10 @@ class Studio:
             c.pack(fill="x", ipady=3, pady=(0, 13))
             c.bind("<<ComboboxSelected>>", self.filter)
             self.filters.append(c)
-        self.filters[0].current(0)
+        if phrase_key is not None:
+            category, action, _ = app.book.selected()[phrase_key]
+            self.filters[0].set(category)
+            self.filters[1].set(action)
         lf = tk.Frame(left, bg=CARD)
         lf.pack(fill="both", expand=True)
         self.list = tk.Listbox(
@@ -465,5 +468,12 @@ if __name__ == "__main__":
             )
             sys.exit()
     win = tk.Tk()
-    Studio(win)
+    key = sys.argv[sys.argv.index("--phrase") + 1] if "--phrase" in sys.argv else None
+    if key is not None and key not in app.book.active:
+        win.withdraw()
+        messagebox.showwarning(
+            "Sky Listener", "Esta frase não está ativa. Verifique a lista de frases."
+        )
+        sys.exit(1)
+    Studio(win, key)
     win.mainloop()

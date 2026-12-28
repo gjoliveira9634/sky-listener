@@ -955,18 +955,25 @@ def write_report(field, value):
         pass
 
 
-def run_panel(panel):
+def run_panel(panel, phrase_key=None):
+    args = [sys.executable, str(project / panel), "--tray"]
+    if phrase_key is not None:
+        args.extend(["--phrase", phrase_key])
     for attempt in range(2):
         try:
-            subprocess.run(
-                [sys.executable, str(project / panel), "--tray"],
+            proc = subprocess.run(
+                args,
                 cwd=project,
                 stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
+                stdout=subprocess.PIPE if panel == "frases.py" else subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 check=True,
             )
-            return
+            if panel == "frases.py" and proc and isinstance(proc.stdout, bytes):
+                for line in proc.stdout.splitlines():
+                    if line.startswith(b"train:"):
+                        return line[6:].decode("ascii")
+            return None
         except OSError:
             if attempt or stop.wait(0.3):
                 raise
@@ -977,31 +984,41 @@ def enrollment(panel="calibrar.py"):
     if not studio_lock.acquire(False):
         return
     prior = paused
-    library = panel == "frases.py"
-    title = "Lista de frases" if library else "Estúdio de voz"
-    step = "verificar entrada"
+    recording = False
+    title = "Lista de frases" if panel == "frases.py" else "Estúdio de voz"
+    step = "abrir janela"
     try:
-        if library:
+        key = None
+        if panel == "frases.py":
             editing_phrases.set()
-        else:
-            if busy.locked() or listening():
-                icon.notify(
-                    "Aguarde o fim da sessão de voz do Skydive antes de gravar.",
-                    "Sky Listener",
-                )
-                return
-            paused = True
+            key = run_panel(panel)
+            step = "recarregar seleção"
+            reload_phrases()
             generation += 1
-            restart_audio.set()
-            if not mic_free.wait(3):
-                icon.notify(
-                    "Não foi possível liberar o microfone. Tente de novo.",
-                    "Sky Listener",
-                )
+            report(title, "Seleção atualizada")
+            if not key or key not in book.active:
                 return
-            status("Estúdio de voz • escuta pausada", "#566977")
+            editing_phrases.clear()
+            prior = paused
+        title = "Estúdio de voz"
+        step = "verificar entrada"
+        if busy.locked() or listening():
+            icon.notify(
+                "Silencie o Skydive e escolha Treinar na aba Ativas.", "Sky Listener"
+            )
+            return
+        recording = True
+        paused = True
+        generation += 1
+        restart_audio.set()
+        if not mic_free.wait(3):
+            icon.notify(
+                "Não foi possível liberar o microfone. Tente de novo.", "Sky Listener"
+            )
+            return
+        status("Estúdio de voz • escuta pausada", "#566977")
         step = "abrir janela"
-        run_panel(panel)
+        run_panel("calibrar.py", key)
         step = "recarregar seleção"
         reload_phrases()
         generation += 1
@@ -1013,7 +1030,7 @@ def enrollment(panel="calibrar.py"):
             "Sky Listener",
         )
     finally:
-        if not library:
+        if recording:
             generation += 1
             paused = prior
         editing_phrases.clear()

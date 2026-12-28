@@ -1,5 +1,6 @@
 """Local opt-in phrase library, opened from the tray."""
 
+import sys
 import tkinter as tk
 from tkinter import ttk, messagebox
 import commands
@@ -19,6 +20,7 @@ class Library:
     def __init__(self, win, book):
         self.win = win
         self.book = book
+        self.requested = None
         self.current = "Ativas"
         self.query = tk.StringVar()
         win.title("Sky Listener  •  Frases")
@@ -64,7 +66,22 @@ class Library:
         self.message = self.label(foot, "", 10, DIM)
         self.message.pack(side="left", anchor="center")
         self.button(foot, "Concluir", win.destroy, MINT, BG).pack(side="right")
-        body = tk.Frame(win, bg=CARD)
+        self.offer = tk.Frame(win, bg="#183d40", padx=14, pady=12)
+        self.offer_title = self.label(self.offer, "", 10, MINT, True)
+        self.offer_title.configure(wraplength=395, justify="left")
+        self.offer_title.grid(row=0, column=0, sticky="w")
+        self.label(
+            self.offer, "Treino opcional com duas gravações curtas.", 10, INK
+        ).grid(row=1, column=0, sticky="w")
+        self.offer.columnconfigure(0, weight=1)
+        self.button(self.offer, "Agora não", self.skip, HOVER, INK).grid(
+            row=0, column=1, rowspan=2, padx=8
+        )
+        self.train_button = self.button(
+            self.offer, "Treinar agora", self.train_offer, MINT, BG
+        )
+        self.train_button.grid(row=0, column=2, rowspan=2)
+        self.body = body = tk.Frame(win, bg=CARD)
         body.pack(fill="both", expand=True, padx=26, pady=(15, 0))
         self.canvas = tk.Canvas(body, bg=CARD, highlightthickness=0)
         style = ttk.Style(win)
@@ -127,7 +144,36 @@ class Library:
             pady=4 if compact else 7,
         )
 
+    def train(self, key):
+        if key not in self.book.active:
+            return
+        try:
+            if listener.listening():
+                messagebox.showinfo(
+                    "Sky Listener",
+                    "Silencie o Skydive antes de iniciar o treino. A frase continua ativa.",
+                    parent=self.win,
+                )
+                return
+        except OSError:
+            messagebox.showwarning(
+                "Sky Listener",
+                "Verifique o microfone e tente novamente.",
+                parent=self.win,
+            )
+            return
+        self.requested = key
+        self.win.destroy()
+
+    def train_offer(self):
+        self.train(self.offer_key)
+
+    def skip(self):
+        self.offer.pack_forget()
+        self.message.config(text="Frase ativa. Você pode treinar depois na aba Ativas.")
+
     def switch(self, tab):
+        self.offer.pack_forget()
         self.current = tab
         self.query.set("")
         self.canvas.yview_moveto(0)
@@ -143,6 +189,16 @@ class Library:
                 parent=self.win,
             )
             return
+        self.offer.pack_forget()
+        if state == "enabled":
+            self.offer_key = key
+            self.offer_title.config(text=f"Ativada  •  “{self.book.items[key][2]}”")
+            saved = (listener.folder / (key + ".npz")).is_file()
+            self.train_button.config(
+                text="Treinar de novo" if saved else "Treinar agora"
+            )
+            self.offer.pack(before=self.body, fill="x", padx=26, pady=(14, 0))
+            self.query.set("")
         self.draw()
         self.win.update_idletasks()
         self.canvas.yview_moveto(pos)
@@ -193,6 +249,16 @@ class Library:
             text = self.label(row, phrase, 11, INK)
             text.configure(wraplength=325, justify="left")
             text.pack(side="left", padx=12, pady=4)
+            if self.current == "Ativas":
+                trained = (listener.folder / (key + ".npz")).is_file()
+                self.button(
+                    row,
+                    "Retreinar" if trained else "Treinar",
+                    lambda k=key: self.train(k),
+                    HOVER,
+                    MINT,
+                    True,
+                ).pack(side="right", padx=3)
             if key not in commands.DEFAULTS:
                 if self.current == "Excluídas":
                     self.button(
@@ -236,5 +302,20 @@ class Library:
 
 if __name__ == "__main__":
     window = tk.Tk()
-    Library(window, listener.book)
+    ui = Library(window, listener.book)
     window.mainloop()
+    if ui.requested:
+        if "--tray" in sys.argv:
+            print("train:" + ui.requested, flush=True)
+        else:
+            import subprocess
+
+            subprocess.run(
+                [
+                    sys.executable,
+                    str(listener.project / "calibrar.py"),
+                    "--phrase",
+                    ui.requested,
+                ],
+                check=True,
+            )

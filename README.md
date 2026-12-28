@@ -45,7 +45,15 @@ Abra **Configurações → Frases** pelo ícone da bandeja. O Listener continua 
 - **Opcionais** reúne 104 frases formais, cotidianas e memes. Busque “meu filho”, “missão” ou “papai chegou” e escolha **Ativar** ou **Excluir**. Ativar uma frase não ativa a categoria inteira.
 - **Excluídas** permite recuperar uma frase sem ativá-la. Excluir uma frase da lista preserva o treino local. Para apagar o treino, ative a frase e use **Apagar treino** no Estúdio de voz.
 
-A primeira execução desta versão usa apenas os oito comandos padrão, mesmo se você já tinha treinos salvos. Os treinos antigos só voltam a ser usados quando a frase correspondente é ativada. [Veja o catálogo completo](Chamadas.txt).
+Uma instalação nova começa com os oito comandos padrão. Atualizações preservam suas escolhas se você mantiver a pasta `.local`. Os treinos antigos só voltam a ser usados quando a frase correspondente é ativada. [Veja o catálogo completo](Chamadas.txt).
+
+### Treine a pronúncia ao ativar uma frase
+
+Ao clicar em **Ativar**, a frase já fica salva. Escolha **Treinar agora** para abrir o Estúdio com a frase certa selecionada ou **Agora não** para continuar na lista. A gravação só começa ao clicar em **Gravar**.
+
+![Opção de treinar a frase recém-ativada](docs/treinar.png)
+
+Para voltar depois, abra **Ativas** e clique em **Treinar** ou **Retreinar** ao lado da frase. O treino anterior só é substituído após a confirmação. Se o Skydive estiver ouvindo, silencie-o antes de treinar.
 
 ### O que acontece ao se despedir
 
@@ -62,7 +70,7 @@ A interface do Skydive varia entre versões. O comando de voz pode ser ouvido pe
 
 1. Abra o Skydive pelo menu Iniciar e faça a configuração inicial. Confira se o microfone padrão funciona e se Ctrl+D inicia a voz com o Skydive em foco.
 2. Instale [Python 3.12 de 64 bits](https://www.python.org/downloads/windows/) com o launcher **py** e Tcl/Tk ou use [uv](https://docs.astral.sh/uv/).
-3. [Baixe o ZIP](https://github.com/gjoliveira9634/sky-listener/archive/refs/heads/main.zip), extraia em uma pasta local privada com permissão de escrita e abra **instalar.cmd**. O instalador cria um ambiente isolado em `.venv` e baixa o modelo [faster-whisper-small](https://huggingface.co/Systran/faster-whisper-small) de aproximadamente 484 MB. Ele verifica o SHA-256 dos arquivos do modelo.
+3. [Baixe o ZIP](https://github.com/gjoliveira9634/sky-listener/releases/latest/download/Sky-Listener-Windows-x64.zip), extraia em uma pasta local privada com permissão de escrita e abra **instalar.cmd**. O instalador cria um ambiente isolado em `.venv` e baixa o modelo [faster-whisper-small](https://huggingface.co/Systran/faster-whisper-small) de aproximadamente 484 MB. Ele verifica o SHA-256 dos arquivos do modelo.
 4. Abra **iniciar.cmd**. Procure o ícone azul do microfone junto ao relógio, inclusive nos ícones ocultos. Diga “Bom dia, Sky!” e faça uma pausa curta.
 
 Não é preciso cadastrar chave de API no Listener. A instalação usa internet. O reconhecimento roda na CPU, e o Skydive usa a sua conta e conexão normalmente. O instalador não altera a inicialização do Windows.
@@ -87,8 +95,8 @@ O processo de áudio permanece sem elevação. O auxiliar verifica a janela em f
 
 O treino é opcional. O reconhecimento por texto funciona de imediato. Use a calibração para frases que o modelo confunde com frequência.
 
-1. Com a voz do Skydive desligada, abra **Configurações → Estúdio de voz** no ícone da bandeja. O Listener pausa a escuta. Também é possível abrir **calibrar.cmd** quando o Listener estiver encerrado.
-2. Escolha o estilo, a ação e uma frase ativa. Para treinar uma opcional, ative-a antes em **Configurações → Frases**. Clique em **Gravar** e fale naturalmente. A gravação termina depois da pausa, ao clicar em **Parar** ou em seis segundos.
+1. Com o Skydive silenciado, use **Treinar agora** na lista de frases ou abra **Configurações → Estúdio de voz** na bandeja. O Listener pausa a escuta. Também é possível abrir **calibrar.cmd** quando o Listener estiver encerrado.
+2. Se a frase ainda não estiver selecionada, escolha o estilo, a ação e uma frase ativa. Clique em **Gravar** e fale naturalmente. A gravação termina depois da pausa, ao clicar em **Parar** ou em seis segundos.
 3. Use **Ouvir** para conferir a prévia. **Regravar** substitui a tentativa. **Descartar** limpa o treino pendente.
 4. Clique em **Usar amostra**, repita a frase e confirme em **Salvar treino**. Se as amostras divergirem, refaça a segunda. **Concluir** devolve o controle ao Listener e preserva o estado de pausa anterior.
 
