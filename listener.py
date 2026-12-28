@@ -333,41 +333,64 @@ def dismiss():
                     break
             if listening():
                 return "Microfone ainda ativo • use Ctrl+D"
+    # The composer can disappear independently while the voice control is closing.
     h = composer()
-    if h and not window_change(h, True):
-        if not composer() and overlays(h):
-            activate()
-        return "Não foi possível recolher a caixa"
+    if h:
+        window_change(h, True)
     time.sleep(0.15)
+    remaining = composer()
+    if h and (remaining or overlays(h)):
+        # Allow an in-flight animation to finish before retrying the same window.
+        for _ in range(8):
+            if not remaining and not overlays(h):
+                break
+            time.sleep(0.075)
+            remaining = composer()
+        if remaining == h and not listening() and not stop.is_set():
+            window_change(h, True)
+            time.sleep(0.15)
+            remaining = composer()
     if listening():
         return "Voz ainda ativa • use Ctrl+D"
-    remaining = composer()
     if h and not remaining and overlays(h):
         activate()
         return "Sobreposição ainda ativa • caixa restaurada"
     return "Caixa recolhida" if not remaining else "A caixa continua aberta"
 
 
+def warn_action(message):
+    # Only the capture loop owns the microphone indicator.
+    report("Último aviso", message)
+    try:
+        icon.notify(message, "Sky Listener • Skydive")
+    except Exception:
+        pass
+
+
 def farewell():
     global last
     if not busy.acquire(False):
         return
-    comtypes.CoInitialize()
+    initialized = False
     try:
+        comtypes.CoInitialize()
+        initialized = True
         state = dismiss()
         report("Despedida", state)
         report("Skydive", state)
         ok = state in ("Caixa recolhida", "Caixa já recolhida")
-        status("Pronto para ouvir" if ok else state, "#086483" if ok else "#AC6308")
         if not ok:
-            icon.notify(state, "Sky Listener")
+            warn_action(state)
     except Exception as exc:
         report("Despedida", type(exc).__name__)
-        status("Confira o microfone do Skydive", "#AC6308")
+        warn_action(
+            "Não foi possível confirmar a saída. Confira o microfone do Skydive."
+        )
     finally:
         last = time.monotonic() - 0.5
-        comtypes.CoUninitialize()
         busy.release()
+        if initialized:
+            comtypes.CoUninitialize()
 
 
 def open_voice():
@@ -897,12 +920,14 @@ def launch(origin="Voz", timing=None):
     global last, last_open_start
     if not busy.acquire(False):
         return
-    comtypes.CoInitialize()
+    initialized = False
     try:
+        comtypes.CoInitialize()
+        initialized = True
         last_open_start = time.monotonic()
         opening.set()
         report("Última chamada", origin)
-        status("Chamando o Skydive…")
+        report("Skydive", "Abrindo…")
         begin = time.monotonic()
         if timing:
             end, stamp, started = timing
@@ -918,22 +943,57 @@ def launch(origin="Voz", timing=None):
                 "Tempo estimado",
                 f"{finish - end:.2f} s desde a última fala detectada • pausa {stamp - end:.2f} s • fila {started - stamp:.2f} s • reconhecimento {begin - started:.2f} s • abertura e microfone {finish - begin:.2f} s",
             )
-        status(
-            result, "#086483" if "ativa" in result or "ativo" in result else "#AC6308"
-        )
-        if "ativa" not in result and "ativo" not in result:
-            icon.notify(
-                "Com o Skydive em foco, pressione Ctrl+D para falar.",
-                "Chamada reconhecida • voz não confirmada",
-            )
+        if result not in ("Voz já ativa", "Microfone do Skydive ativo"):
+            warn_action(result)
     except Exception as e:
         report("Skydive", type(e).__name__)
-        status("Falha ao ativar a voz", "#AC6308")
+        warn_action("Falha ao ativar a voz do Skydive. Tente novamente.")
     finally:
         last = time.monotonic()
-        comtypes.CoUninitialize()
-        busy.release()
         opening.clear()
+        busy.release()
+        if initialized:
+            comtypes.CoUninitialize()
+
+
+# Keep the recognizer independent from Windows UI and COM waits.
+actions = queue.Queue(maxsize=2)
+
+
+def action_loop():
+    while not stop.is_set():
+        try:
+            token, result, end, stamp, started = actions.get(timeout=0.5)
+        except queue.Empty:
+            continue
+        try:
+            if token != generation or paused or stop.is_set():
+                continue
+            if result == "despedida":
+                while (
+                    opening.is_set()
+                    and time.monotonic() - stamp < 6
+                    and not stop.wait(0.05)
+                ):
+                    pass
+                if (
+                    token == generation
+                    and not paused
+                    and not stop.is_set()
+                    and timely_goodbye(stamp, time.monotonic())
+                ):
+                    farewell()
+            elif stamp - last > REPEAT_DELAY and time.monotonic() - stamp < 6:
+                launch(
+                    "Chamada por referência acústica"
+                    if result == "acustica"
+                    else "Frase reconhecida no microfone",
+                    (end, stamp, started),
+                )
+        except Exception as exc:
+            report("Erro de controle", type(exc).__name__)
+        finally:
+            actions.task_done()
 
 
 def decode(m):
@@ -965,31 +1025,12 @@ def decode(m):
                     "incerta": "Fala incerta",
                 }.get(result, result),
             )
-            if result == "despedida":
+            if result in ("despedida", "chamada", "acustica"):
                 memory.clear()
-                # A short goodbye can arrive while the tray's manual test is opening voice.
-                while (
-                    opening.is_set()
-                    and time.monotonic() - stamp < 6
-                    and not stop.wait(0.05)
-                ):
-                    pass
-                if (
-                    token == generation
-                    and not paused
-                    and not stop.is_set()
-                    and timely_goodbye(stamp, time.monotonic())
-                ):
-                    farewell()
-                continue
-            ok = result in ("chamada", "acustica")
-            if ok and stamp - last > REPEAT_DELAY and time.monotonic() - stamp < 6:
-                launch(
-                    "Chamada por referência acústica"
-                    if result == "acustica"
-                    else "Frase reconhecida no microfone",
-                    (end, stamp, started),
-                )
+                try:
+                    actions.put_nowait((token, result, end, stamp, started))
+                except queue.Full:
+                    report("Último aviso", "Skydive ocupado • repita a frase")
         except Exception as e:
             report("Último trecho", "Erro " + type(e).__name__)
         finally:
@@ -1069,6 +1110,7 @@ def capture_loop():
     except Exception as e:
         status("Falha no modelo • " + type(e).__name__, "#b33230")
         return
+    threading.Thread(target=action_loop, daemon=True).start()
     threading.Thread(target=decode, args=(m,), daemon=True).start()
     while not stop.is_set():
         if paused:
@@ -1118,12 +1160,7 @@ def capture_loop():
                     audio = det.push(bytes(block))
                     if not audio and det.active and det.silence == 0:
                         end = time.monotonic()
-                    if (
-                        audio
-                        and (not busy.locked() or opening.is_set())
-                        and not paused
-                        and not restart_audio.is_set()
-                    ):
+                    if audio and not paused and not restart_audio.is_set():
                         if jobs.full():
                             try:
                                 jobs.get_nowait()

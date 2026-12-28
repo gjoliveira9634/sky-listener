@@ -114,7 +114,7 @@ class Commands(unittest.TestCase):
 
     def test_orphan_overlay_is_not_success(self):
         with (
-            patch.object(app, "composer", side_effect=[42, 42, None]),
+            patch.object(app, "composer", side_effect=[42, 42] + [None] * 9),
             patch.object(app, "listening", return_value=False),
             patch.object(app, "overlays", return_value=[23]),
             patch.object(app, "activate") as restore,
@@ -177,3 +177,67 @@ class Commands(unittest.TestCase):
             self.assertTrue(app.timely_goodbye(12, 13.5))
             self.assertFalse(app.timely_goodbye(9, 13.5))
             self.assertFalse(app.timely_goodbye(12, 19))
+
+    def test_already_hidden_even_if_helper_did_not_acknowledge(self):
+        with (
+            patch.object(app, "composer", side_effect=[42, 42, None]),
+            patch.object(app, "listening", return_value=False),
+            patch.object(app, "window_change", return_value=False),
+            patch.object(app, "overlays", return_value=[]),
+            patch.object(app.time, "sleep"),
+        ):
+            self.assertEqual(app.dismiss(), "Caixa recolhida")
+
+    def test_late_window_animation(self):
+        with (
+            patch.object(app, "composer", side_effect=[42, 42, 42, None]),
+            patch.object(app, "listening", return_value=False),
+            patch.object(app, "overlays", return_value=[]),
+            patch.object(app.time, "sleep"),
+            patch.object(app, "window_change", return_value=False) as hide,
+        ):
+            self.assertEqual(app.dismiss(), "Caixa recolhida")
+            hide.assert_called_once()
+
+    def test_com_failure_does_not_lock_commands(self):
+        with (
+            patch.object(app.comtypes, "CoInitialize", side_effect=OSError()),
+            patch.object(app, "report"),
+            patch.object(app, "warn_action"),
+            patch.object(app, "last", 0),
+        ):
+            app.farewell()
+            self.assertFalse(app.busy.locked())
+            app.launch()
+            self.assertFalse(app.busy.locked())
+            self.assertFalse(app.opening.is_set())
+
+    def test_after_failed_exit_recognizer_can_reopen(self):
+        import threading, queue, time
+
+        with (
+            patch.object(app, "actions", queue.Queue(2)),
+            patch.object(app, "stop", threading.Event()),
+            patch.object(app, "status") as status,
+            patch.object(app, "icon", create=True) as tray,
+            patch.object(app, "dismiss", side_effect=RuntimeError()),
+            patch.object(
+                app, "open_voice", return_value="Microfone do Skydive ativo"
+            ) as open_voice,
+            patch.object(app, "report"),
+            patch.object(app, "last", 0),
+            patch.object(app, "last_open_start", 0),
+            patch.object(app, "REPEAT_DELAY", 0),
+        ):
+            worker = threading.Thread(target=app.action_loop, daemon=True)
+            worker.start()
+            for action in ["despedida", "chamada"]:
+                t = time.monotonic()
+                app.actions.put((app.generation, action, t, t, t))
+                app.actions.join()
+            app.stop.set()
+            worker.join(2)
+            tray.notify.assert_called_once()
+            status.assert_not_called()
+            open_voice.assert_called_once()
+            self.assertFalse(app.busy.locked())

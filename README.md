@@ -18,6 +18,8 @@ O clique direito mostra três opções.
 
 Na confirmação de restauração, escolha **Não**, pressione **Esc** ou **Enter**, ou feche pelo **X** para cancelar. Apenas **Sim** confirma a exclusão.
 
+O ícone mostra o estado da escuta local. Se o Skydive não responder a um comando, o Listener mantém a captura e registra o aviso em **Configurações → Ver diagnóstico**. O ícone azul não confirma que o microfone do Skydive foi silenciado. Confira o indicador do próprio Skydive antes de falar sobre assuntos privados.
+
 Para fechar o Listener, use **Configurações → Sair**. Para silenciar o próprio Skydive, use **Configurações → Skydive → Silenciar e recolher** ou diga “Tchau, Sky!”.
 
 ## Quatro cumprimentos e quatro despedidas
