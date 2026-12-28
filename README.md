@@ -4,6 +4,14 @@
 
 Projeto independente da comunidade, sem vínculo com a OpenAI. Requer acesso ao Skydive no aplicativo ChatGPT para Windows.
 
+## [Baixar instalador para Windows x64](https://github.com/gjoliveira9634/sky-listener/releases/latest/download/Sky-Listener-Setup-x64.exe)
+
+Abra **Sky-Listener-Setup-x64.exe** e clique em **Instalar**. O programa já inclui o Python, a interface, o auxiliar de voz e o modelo de reconhecimento. A instalação é local e dispensa downloads adicionais. O assistente da OpenAI precisa estar disponível na sua conta no aplicativo ChatGPT para Windows.
+
+O Listener abre na bandeja ao terminar. Diga **“Bom dia, Sky!”**. Para iniciar automaticamente nas próximas sessões, marque a opção de inicialização na tela de instalação.
+
+O instalador e o auxiliar não têm assinatura digital. O Windows pode mostrar um alerta de editor desconhecido. Confira o arquivo e a soma SHA-256 da [release oficial](https://github.com/gjoliveira9634/sky-listener/releases/latest). A instalação é por usuário. A confirmação administrativa para controlar a voz do Skydive é separada e opcional. Se recusar, use Ctrl+D manualmente com o Skydive em foco.
+
 ## Um clique para pausar
 
 Clique com o botão esquerdo no ícone da bandeja para pausar a escuta do Listener. O microfone azul dá lugar a um ícone cinza de pausa. Clique novamente para retomar. Durante o Estúdio de voz, a escuta fica suspensa automaticamente.
@@ -66,18 +74,24 @@ Se você reabrir o Skydive pelo menu Iniciar enquanto o Listener estiver rodando
 
 A interface do Skydive varia entre versões. O comando de voz pode ser ouvido pelo próprio Skydive enquanto ele estiver conectado. Confira o indicador de áudio antes de conversar sobre algo privado. Use **Configurações → Skydive → Silenciar e recolher** para fazer o mesmo sem falar.
 
-## Instalação no Windows x64
+## Instalação pelo código-fonte (alternativa para desenvolvimento)
+
+Quem usou o instalador EXE pode pular esta seção.
 
 1. Abra o Skydive pelo menu Iniciar e faça a configuração inicial. Confira se o microfone padrão funciona e se Ctrl+D inicia a voz com o Skydive em foco.
 2. Instale [Python 3.12 de 64 bits](https://www.python.org/downloads/windows/) com o launcher **py** e Tcl/Tk ou use [uv](https://docs.astral.sh/uv/).
 3. [Baixe o ZIP](https://github.com/gjoliveira9634/sky-listener/releases/latest/download/Sky-Listener-Windows-x64.zip), extraia em uma pasta local privada com permissão de escrita e abra **instalar.cmd**. O instalador cria um ambiente isolado em `.venv` e baixa o modelo [faster-whisper-small](https://huggingface.co/Systran/faster-whisper-small) de aproximadamente 484 MB. Ele verifica o SHA-256 dos arquivos do modelo.
 4. Abra **iniciar.cmd**. Procure o ícone azul do microfone junto ao relógio, inclusive nos ícones ocultos. Diga “Bom dia, Sky!” e faça uma pausa curta.
 
-Não é preciso cadastrar chave de API no Listener. A instalação usa internet. O reconhecimento roda na CPU, e o Skydive usa a sua conta e conexão normalmente. O instalador não altera a inicialização do Windows.
+Não é preciso cadastrar chave de API no Listener. A instalação usa internet. O reconhecimento roda na CPU, e o Skydive usa a sua conta e conexão normalmente. O script instalar.cmd não altera a inicialização do Windows.
 
 ## Atualização de uma instalação anterior
 
-Saia do Listener antes de atualizar a pasta. Mantenha a sua pasta privada `.local`, execute **instalar.cmd** e, se usa o auxiliar, recompile com **compilar-atalho.cmd** antes de abrir **iniciar.cmd**. O executável da versão anterior não possui os novos controles de janela.
+Para atualizar uma instalação feita pelo EXE, saia pelo menu **Configurações → Sair** e execute o novo instalador. O aplicativo fica em `%LOCALAPPDATA%\Programs\Sky Listener`. A pasta `.local` guarda as preferências e as referências no próprio computador.
+
+Ao migrar do ZIP para o EXE, saia da versão antiga e evite abrir as duas versões juntas. A instalação por EXE usa uma pasta separada. Ela não importa treinos e preferências automaticamente.
+
+Para atualizar pelo código-fonte, saia do Listener antes de atualizar a pasta. Mantenha a sua pasta privada `.local`, execute **instalar.cmd** e, se usa o auxiliar, recompile com **compilar-atalho.cmd** antes de abrir **iniciar.cmd**. O executável da versão anterior não possui os novos controles de janela.
 
 ## Se o Skydive abrir em texto
 
@@ -85,7 +99,7 @@ Use **Configurações → Skydive → Testar voz** e **Configurações → Ver d
 
 ### Atalho automático opcional
 
-Revise [SkyListener.cs](SkyListener.cs) antes de usar. Execute **compilar-atalho.cmd** com o compilador C# do .NET Framework de 64 bits disponível no Windows. No menu do Listener, escolha **Configurações → Skydive → Autorizar voz e janela nesta sessão**. Confira o caminho do executável local antes de aceitar a solicitação de administrador. O binário compilado localmente não é assinado.
+O instalador EXE já inclui este componente e solicita a autorização ao abrir. Para compilar a partir do código-fonte, revise [SkyListener.cs](SkyListener.cs) antes de usar. Execute **compilar-atalho.cmd** com o compilador C# do .NET Framework de 64 bits disponível no Windows. No menu do Listener, escolha **Configurações → Skydive → Autorizar voz e janela nesta sessão**. Confira o caminho do executável local antes de aceitar a solicitação de administrador. O binário compilado localmente não é assinado.
 
 O processo de áudio permanece sem elevação. O auxiliar verifica a janela em foco, o processo e o pacote do Skydive antes de enviar Ctrl+D. Também pode acionar os controles de voz por acessibilidade e ocultar ou restaurar a caixa verificada do Skydive. Ele não usa o botão genérico de parar tarefas. Ele encerra quando o Listener sai. Recuse o pedido se não confiar no executável. Não execute o Python ou o instalador como administrador.
 
@@ -121,9 +135,11 @@ O treino compara duas referências acústicas locais com as falas futuras. Não 
 | Não encontra o aplicativo | A integração depende do registro do Skydive no menu Iniciar e de detalhes da versão do ChatGPT para Windows. Atualizações podem exigir ajustes. |
 | Erro no download | Verifique a conexão e rode **instalar.cmd** novamente. Se o hash mudou, verifique a origem do modelo antes de atualizar os hashes. |
 
-Para desinstalar, saia do Listener e remova a pasta extraída, incluindo `.venv` e `.local`. Guarde suas referências antes se quiser reutilizá-las.
+Para desinstalar, saia pelo menu do Listener. Na versão EXE, use **Configurações → Aplicativos → Aplicativos instalados** do Windows. Arquivos pessoais criados após a instalação podem permanecer em `.local`. Na versão ZIP, remova a pasta extraída. Guarde suas referências antes se quiser reutilizá-las.
 
 ## Contribua
+
+[Como gerar o instalador](packaging/README.md)
 
 Tem uma chamada melhor? Edite [commands.py](commands.py) ou as listas `CALLS` e `POP` em [listener.py](listener.py), atualize [Chamadas.txt](Chamadas.txt) e inclua um exemplo que deve ser aceito e outro que deve ser ignorado. Rode os testes no Windows com o ambiente instalado.
 
