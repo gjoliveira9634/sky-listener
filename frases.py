@@ -32,7 +32,7 @@ class Library:
         self.label(win, "Frases de voz", 21, INK, True).pack(anchor="w", padx=26)
         self.label(
             win,
-            "Use Sky ou Skydive em qualquer horário. A escuta volta ao fechar esta janela.",
+            "Use Sky ou Skydive em qualquer horário. As mudanças valem ao fechar a janela.",
             10,
             DIM,
         ).pack(anchor="w", padx=26, pady=(4, 14))

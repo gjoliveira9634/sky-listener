@@ -864,6 +864,9 @@ def picture(color):
 
 
 studio_lock = threading.Lock()
+editing_phrases = threading.Event()
+status_lock = threading.Lock()
+report_lock = threading.Lock()
 mic_free = threading.Event()
 mic_free.set()
 restart_audio = threading.Event()
@@ -875,19 +878,24 @@ last = 0
 
 
 def status(msg, col="#086483"):
-    if paused and not studio_lock.locked():
-        msg, col = "Pausado • Clique para retomar", "#687681"
-    icon.title = "Sky Listener • " + msg
-    icon.icon = picture(col)
-    try:
-        (root / "estado.txt").write_text(msg, encoding="utf8")
-    except OSError:
-        pass
+    # The tray backend creates and releases native handles on every icon change.
+    with status_lock:
+        if paused and (not studio_lock.locked() or editing_phrases.is_set()):
+            msg, col = "Pausado • Clique para retomar", "#687681"
+        try:
+            icon.title = "Sky Listener • " + msg
+            icon.icon = picture(col)
+        except OSError as exc:
+            report("Ícone", error_detail(exc))
+        try:
+            (root / "estado.txt").write_text(msg, encoding="utf8")
+        except OSError:
+            pass
 
 
 def toggle(icon, item):
     global paused, generation
-    if studio_lock.locked():
+    if studio_lock.locked() and not editing_phrases.is_set():
         return
     paused = not paused
     generation += 1
@@ -920,7 +928,21 @@ stats = {
 }
 
 
+def error_detail(exc):
+    code = (
+        getattr(exc, "winerror", None)
+        or getattr(exc, "errno", None)
+        or getattr(exc, "returncode", None)
+    )
+    return type(exc).__name__ + (f" • código {code}" if code is not None else "")
+
+
 def report(field, value):
+    with report_lock:
+        write_report(field, value)
+
+
+def write_report(field, value):
     stats[field] = time.strftime("%H:%M:%S") + "  " + value
     try:
         (root / "Diagnostico.txt").write_text(
@@ -933,44 +955,70 @@ def report(field, value):
         pass
 
 
+def run_panel(panel):
+    for attempt in range(2):
+        try:
+            subprocess.run(
+                [sys.executable, str(project / panel), "--tray"],
+                cwd=project,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=True,
+            )
+            return
+        except OSError:
+            if attempt or stop.wait(0.3):
+                raise
+
+
 def enrollment(panel="calibrar.py"):
     global paused, generation
     if not studio_lock.acquire(False):
         return
     prior = paused
+    library = panel == "frases.py"
+    title = "Lista de frases" if library else "Estúdio de voz"
+    step = "verificar entrada"
     try:
-        if busy.locked() or (panel == "calibrar.py" and listening()):
-            icon.notify(
-                "Aguarde o fim da sessão de voz do Skydive antes de gravar.",
-                "Sky Listener",
-            )
-            return
-        paused = True
+        if library:
+            editing_phrases.set()
+        else:
+            if busy.locked() or listening():
+                icon.notify(
+                    "Aguarde o fim da sessão de voz do Skydive antes de gravar.",
+                    "Sky Listener",
+                )
+                return
+            paused = True
+            generation += 1
+            restart_audio.set()
+            if not mic_free.wait(3):
+                icon.notify(
+                    "Não foi possível liberar o microfone. Tente de novo.",
+                    "Sky Listener",
+                )
+                return
+            status("Estúdio de voz • escuta pausada", "#566977")
+        step = "abrir janela"
+        run_panel(panel)
+        step = "recarregar seleção"
+        reload_phrases()
         generation += 1
-        if not mic_free.wait(3):
-            icon.notify(
-                "Não foi possível liberar o microfone. Tente de novo.", "Sky Listener"
-            )
-            return
-        status("Ajustes • escuta pausada", "#566977")
-        subprocess.run(
-            [sys.executable, str(project / panel), "--tray"],
-            cwd=project,
-            check=True,
-        )
+        report(title, "Seleção atualizada")
     except Exception as exc:
-        report("Estúdio", type(exc).__name__)
+        report(title, step + " • " + error_detail(exc))
         icon.notify(
-            "Não foi possível abrir os ajustes. Confira a instalação.", "Sky Listener"
+            f"{title} • falha ao {step}. Tente novamente. Consulte Ver diagnóstico.",
+            "Sky Listener",
         )
     finally:
-        try:
-            reload_phrases()
-        finally:
+        if not library:
             generation += 1
             paused = prior
-            studio_lock.release()
-            icon.update_menu()
+        editing_phrases.clear()
+        studio_lock.release()
+        icon.update_menu()
 
 
 def open_panel(panel):

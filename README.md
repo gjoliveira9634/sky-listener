@@ -39,7 +39,7 @@ Diga **Sky** ou **Skydive** no fim da frase. Todos os cumprimentos funcionam a q
 
 ![Configurações de frases com os oito comandos de fábrica](docs/frases.png)
 
-Abra **Configurações → Frases** pelo ícone da bandeja. A escuta pausa enquanto você edita. As escolhas são salvas automaticamente em `.local/frases.json` e aplicadas ao fechar a janela.
+Abra **Configurações → Frases** pelo ícone da bandeja. O Listener continua ouvindo enquanto você edita a lista, a menos que esteja pausado. Apenas o Estúdio de voz precisa liberar o microfone para o treino. As escolhas são salvas automaticamente em `.local/frases.json` e aplicadas ao fechar a janela.
 
 - **Ativas** mostra as oito frases de fábrica e as que você escolheu. As oito de fábrica são fixas. Use **Desativar** para devolver uma frase extra às opcionais.
 - **Opcionais** reúne 104 frases formais, cotidianas e memes. Busque “meu filho”, “missão” ou “papai chegou” e escolha **Ativar** ou **Excluir**. Ativar uma frase não ativa a categoria inteira.
