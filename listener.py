@@ -29,7 +29,15 @@ import psutil
 import pystray
 import sounddevice as sd
 import webrtcvad
-from comtypes import CLSCTX_ALL
+from comtypes import (
+    CLSCTX_ALL,
+    IUnknown,
+    COMMETHOD,
+    GUID,
+    HRESULT,
+    CoCreateInstance,
+    CLSCTX_INPROC_SERVER,
+)
 from faster_whisper import WhisperModel
 from PIL import Image, ImageDraw
 from pycaw.pycaw import AudioSession, IAudioSessionControl2, IAudioSessionManager2
@@ -287,7 +295,88 @@ def window_change(h, hide):
     return False
 
 
+class TaskbarList(IUnknown):
+    _iid_ = GUID("{56FDF342-FD6D-11D0-958A-006097C9A090}")
+    _methods_ = [
+        COMMETHOD([], HRESULT, "HrInit"),
+        COMMETHOD([], HRESULT, "AddTab", (["in"], wintypes.HWND, "hwnd")),
+        COMMETHOD([], HRESULT, "DeleteTab", (["in"], wintypes.HWND, "hwnd")),
+    ]
+
+
+def set_button(hwnd, visible):
+    bar = CoCreateInstance(
+        GUID("{56FDF344-FD6D-11D0-958A-006097C9A090}"),
+        interface=TaskbarList,
+        clsctx=CLSCTX_INPROC_SERVER,
+    )
+    bar.HrInit()
+    (bar.AddTab if visible else bar.DeleteTab)(hwnd)
+
+
+def taskbar_handle():
+    # A separate, minimized proxy provides the Skydive taskbar button.
+    found = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def visit(h, unused):
+        cls = ctypes.create_unicode_buffer(128)
+        user.GetClassNameW(h, cls, len(cls))
+        if (
+            cls.value.startswith("OpenAI.Skydive.Taskbar.")
+            and user.IsWindowVisible(h)
+            and user.IsIconic(h)
+            and sky_handle(h)
+        ):
+            found.append(h)
+        return True
+
+    user.EnumWindows(visit, 0)
+    return found[0] if len(found) == 1 else None
+
+
+button_lock = threading.Lock()
+hidden_button = None
+
+
+def taskbar_visible(visible):
+    global hidden_button
+    with button_lock:
+        if visible and hidden_button is None:
+            return
+        try:
+            h = taskbar_handle()
+            if not h or (visible and h != hidden_button):
+                hidden_button = None
+                return
+            if not visible and (stop.is_set() or composer() or listening()):
+                return
+            set_button(h, visible)
+            hidden_button = None if visible else h
+            report(
+                "Barra de tarefas", "Botão restaurado" if visible else "Botão oculto"
+            )
+        except Exception as exc:
+            report("Barra de tarefas", "Sem alteração • " + type(exc).__name__)
+
+
+def track_reopening():
+    # Cover manual activation from Start or a shortcut while the Listener is idle.
+    comtypes.CoInitialize()
+    try:
+        while not stop.wait(1):
+            if hidden_button is not None and not busy.locked():
+                try:
+                    if composer() or not user.IsWindow(wintypes.HWND(hidden_button)):
+                        taskbar_visible(True)
+                except Exception as exc:
+                    report("Barra de tarefas", type(exc).__name__)
+    finally:
+        comtypes.CoUninitialize()
+
+
 def show_composer():
+    taskbar_visible(True)
     h = composer(True)
     if h:
         window_change(h, False)
@@ -379,7 +468,9 @@ def farewell():
         report("Despedida", state)
         report("Skydive", state)
         ok = state in ("Caixa recolhida", "Caixa já recolhida")
-        if not ok:
+        if ok:
+            taskbar_visible(False)
+        else:
             warn_action(state)
     except Exception as exc:
         report("Despedida", type(exc).__name__)
@@ -394,6 +485,7 @@ def farewell():
 
 
 def open_voice():
+    taskbar_visible(True)
     if listening():
         if composer(True):
             show_composer()
@@ -805,6 +897,7 @@ def toggle(icon, item):
 
 def close(icon, item):
     stop.set()
+    taskbar_visible(True)
     restart_audio.set()
     icon.stop()
 
@@ -1345,6 +1438,7 @@ if __name__ == "__main__":
 
     def setup(icon):
         icon.visible = True
+        threading.Thread(target=track_reopening, daemon=True).start()
         threading.Thread(target=capture, daemon=True).start()
         if "--authorize" in sys.argv:
             authorize()

@@ -51,7 +51,10 @@ A primeira execução desta versão usa apenas os oito comandos padrão, mesmo s
 
 1. O Listener verifica se o Skydive está captando pelo microfone padrão. Se estiver, tenta silenciar pelo controle de voz do Skydive ou pelo atalho Ctrl+D com a caixa em foco. O Listener aguarda a liberação do dispositivo.
 2. Com a voz inativa, oculta o campo e a camada transparente que recebe os cliques. Não envia Esc, não limpa rascunhos nem solicita cancelamento de tarefas. Se a voz continuar ativa, ele avisa e mantém a caixa acessível.
-3. A próxima chamada restaura o assistente. A proteção contra aberturas repetidas dura 1,2 segundo após a conexão. Se você se despedir enquanto a voz conecta, o Listener pode processar a despedida assim que o Skydive responder.
+3. Depois de confirmar a saída, o Listener oculta o botão da janela do Skydive na barra de tarefas. O ícone do Listener continua na bandeja. Os atalhos fixados pelo usuário permanecem intactos.
+4. A próxima chamada restaura o assistente e seu botão. A proteção contra aberturas repetidas dura 1,2 segundo após a conexão. Se você se despedir enquanto a voz conecta, o Listener pode processar a despedida assim que o Skydive responder.
+
+Se você reabrir o Skydive pelo menu Iniciar enquanto o Listener estiver rodando, o botão também volta. Sair do Listener restaura o botão da janela que ele ocultou, se ela ainda existir. O processo do Skydive pode continuar em segundo plano.
 
 A interface do Skydive varia entre versões. O comando de voz pode ser ouvido pelo próprio Skydive enquanto ele estiver conectado. Confira o indicador de áudio antes de conversar sobre algo privado. Use **Configurações → Skydive → Silenciar e recolher** para fazer o mesmo sem falar.
 
