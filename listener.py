@@ -1,6 +1,7 @@
 """Local Portuguese wake phrases and Windows integration for Skydive."""
 
 import ctypes
+from contextlib import closing
 import subprocess
 import commands
 import os
@@ -995,7 +996,74 @@ def decode(m):
             del data
 
 
+def refresh_inputs():
+    """Refresh the cached PortAudio device list only after closing the previous stream."""
+    # sounddevice 0.5.6 has no public refresh function. Only capture owns streams here.
+    if sd._initialized:
+        sd._terminate()
+    sd._initialize()
+
+
+def input_options():
+    for api in sd.query_hostapis():
+        if api["name"] == "Windows WASAPI" and api["default_input_device"] >= 0:
+            yield {
+                "device": api["default_input_device"],
+                "extra_settings": sd.WasapiSettings(auto_convert=True),
+            }
+    yield {}
+
+
+def microphone():
+    """Yield frames from the Windows default input. Keep blocking reads out of the control loop."""
+    for options in input_options():
+        frames = queue.Queue(maxsize=20)
+        dropped = False
+
+        def receive(data, count, clock, flags):
+            nonlocal dropped
+            try:
+                frames.put_nowait((bytes(data), bool(flags.input_overflow) or dropped))
+                dropped = False
+            except queue.Full:
+                dropped = True
+
+        started = False
+        try:
+            with sd.RawInputStream(
+                samplerate=16000,
+                channels=1,
+                dtype="int16",
+                blocksize=480,
+                callback=receive,
+                **options,
+            ) as stream:
+                device = sd.query_devices(stream.device)["name"]
+                backend = "WASAPI" if options else "padrão"
+                while True:
+                    try:
+                        block, overflow = frames.get(timeout=2.5)
+                    except queue.Empty:
+                        raise TimeoutError("Sem resposta da entrada de áudio") from None
+                    if len(block) != 960:
+                        raise OSError("Bloco de áudio incompleto")
+                    started = True
+                    yield device, backend, block, overflow
+        except (sd.PortAudioError, TimeoutError, ValueError, OSError):
+            if started or not options:
+                raise
+
+
 def capture():
+    comtypes.CoInitialize()
+    try:
+        capture_loop()
+    finally:
+        comtypes.CoUninitialize()
+
+
+def capture_loop():
+
     try:
         m = model()
     except Exception as e:
@@ -1013,18 +1081,21 @@ def capture():
             mic_free.clear()
             if paused:
                 continue
+            refresh_inputs()
+            endpoint = A.GetMicrophone().GetId()
             det = Detector()
             end = time.monotonic()
-            with sd.RawInputStream(
-                samplerate=16000, channels=1, dtype="int16", blocksize=480
-            ) as stream:
-                device = "Microfone padrão"
-                status("Escutando • Clique para pausar")
-                report("Entrada", device)
-                peak = 0
-                refresh = time.monotonic()
-                while not paused and not stop.is_set() and not restart_audio.is_set():
-                    block, overflow = stream.read(480)
+            peak = 0
+            refresh = end
+            first = True
+            with closing(microphone()) as stream:
+                for device, backend, block, overflow in stream:
+                    if paused or stop.is_set() or restart_audio.is_set():
+                        break
+                    if first:
+                        first = False
+                        status("Escutando • Clique para pausar")
+                        report("Entrada", device + " • " + backend)
                     if overflow:
                         det.reset()
                     peak = max(
@@ -1032,6 +1103,9 @@ def capture():
                         int(np.max(np.abs(np.frombuffer(block, np.int16).astype("f")))),
                     )
                     if time.monotonic() - refresh > 3:
+                        if A.GetMicrophone().GetId() != endpoint:
+                            report("Entrada", "Troca de dispositivo • reconectando")
+                            break
                         report(
                             "Entrada",
                             device
@@ -1057,9 +1131,10 @@ def capture():
                                 pass
                         jobs.put_nowait((generation, time.monotonic(), end, audio))
         except Exception as e:
-            report("Entrada", type(e).__name__)
-            status("Verifique o microfone • " + type(e).__name__, "#b33230")
-            restart_audio.wait(3)
+            if not paused and not stop.is_set():
+                report("Entrada", f"{type(e).__name__} • {str(e)[:130]}")
+                status("Reconectando microfone…", "#b33230")
+                restart_audio.wait(3)
         finally:
             mic_free.set()
 

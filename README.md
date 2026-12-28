@@ -101,8 +101,9 @@ O treino compara duas referências acústicas locais com as falas futuras. Não 
 
 | Sintoma | O que verificar |
 | --- | --- |
-| Nenhuma reação | Em **Configurações → Ver diagnóstico**, confira o pico do microfone e a última chamada. Use **Resetar** se trocou o dispositivo padrão. |
+| Nenhuma reação | Em **Configurações → Ver diagnóstico**, confira o pico do microfone e a última chamada. O Listener verifica a entrada padrão a cada três segundos e tenta reconectar quando perde o dispositivo. Para forçar uma nova busca, use **Resetar**. |
 | A despedida não recolheu a caixa | Confira **Configurações → Ver diagnóstico**. Se o microfone ainda estiver ativo, silencie-o no próprio Skydive. Confira a autorização e a versão do auxiliar. |
+| Ícone vermelho com “Reconectando microfone…” | Confira se há uma entrada padrão no Windows. O ícone volta ao azul após o primeiro bloco de áudio. Se o problema persistir, veja o erro em **Configurações → Ver diagnóstico**. |
 | Fica em “Starting voice…” | Teste Ctrl+D manualmente no Skydive e confira a conexão. A abertura da janela e a confirmação do microfone são etapas separadas. |
 | Não encontra o aplicativo | A integração depende do registro do Skydive no menu Iniciar e de detalhes da versão do ChatGPT para Windows. Atualizações podem exigir ajustes. |
 | Erro no download | Verifique a conexão e rode **instalar.cmd** novamente. Se o hash mudou, verifique a origem do modelo antes de atualizar os hashes. |
